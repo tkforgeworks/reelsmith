@@ -44,7 +44,7 @@ scripts/release/bump-version.sh final   # X.Y.Z: opens the release PR; merging i
 
 CI builds a signed APK and AAB with `scripts/release/build-android.sh` and creates the tag when it publishes. Never hand-edit the version or push tags.
 
-Signing uses an upload keystore that is never committed. `scripts/release/new-android-keystore.sh` creates it once and prints the commands that set the repo secrets. Until those secrets exist, the Android release build fails on purpose.
+Signing uses an upload keystore that is never committed. `scripts/release/new-android-keystore.ps1` (or `.sh`) creates it once; save both files it writes in the password manager. Running it again with `-SetSecrets` sets the repo secrets (the `.sh` prints the commands instead). Until those secrets exist, the Android release build fails on purpose.
 
 ## License
 
