@@ -83,4 +83,7 @@ Flutter 3.47.5 / Dart 3.13.4. Package `reelsmith`, application id
   secrets are set. `v0.1.0-rc.1` is the first signed prerelease, and its AAB
   has been uploaded to Google Play by hand.
 - `release.yml` announces each published release in Discord, using the
-  `DISCORD_RELEASE_WEBHOOK_URL` repo secret. The Play upload job is not wired.
+  `DISCORD_RELEASE_WEBHOOK_URL` repo secret. The `play-store` job uploads each
+  release's AAB to Play (RCs to internal) with Reelsmith's own service account,
+  through the `GCP_WORKLOAD_IDENTITY_PROVIDER` and `PLAY_SERVICE_ACCOUNT` repo
+  variables. Until those are set, the job fails without touching the release.
