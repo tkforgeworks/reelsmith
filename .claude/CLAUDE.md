@@ -70,10 +70,12 @@ Flutter 3.47.5 / Dart 3.13.4. Package `reelsmith`, application id
 ## Architecture decisions (locked)
 
 - Android only for `0.1.0`; `ios/` is kept but not built.
-- The application id is permanent once a build reaches Google Play.
+- The application id is permanent: a build has been uploaded to Google Play.
 
 ## Current status
 
 - `v0.1.0/main` is open. The app is still the stock Flutter starter.
-- The upload keystore and its repo secrets don't exist yet, so an RC build
-  fails until they do. The Play upload and Discord jobs are not wired.
+- The upload keystore exists (kept in the password manager) and its three repo
+  secrets are set. `v0.1.0-rc.1` is the first signed prerelease, and its AAB
+  has been uploaded to Google Play by hand.
+- The Play upload and Discord jobs are not wired.
