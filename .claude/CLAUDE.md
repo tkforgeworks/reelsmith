@@ -4,8 +4,11 @@
 
 A simple one-second-a-day video app: record or import a clip each day, keep one
 second of it, and compile the days into one video. Android first. Current
-phase: repo setup for `0.1.0`. The UI/UX design is not settled, so don't build
-screens, theme or navigation until it is.
+phase: building `0.1.0`. The design is locked: the canvas linked from epic
+REEL-20 (17 phone screens) is the reference for every screen. The theme is
+`forge_ui`'s seed scheme (`forgeColorScheme`, temporary seed `#1E6A72`) with
+the surface roles shifted two tones darker, light only (see the REEL-20
+comment; FU-14 would move the shift into `forge_ui`).
 
 **This repo is public.** Never name or describe a person the app is for, or
 quote personal details from Jira, in code, docs, commits, branches or PRs. Say
@@ -74,7 +77,8 @@ Flutter 3.47.5 / Dart 3.13.4. Package `reelsmith`, application id
 
 ## Current status
 
-- `v0.1.0/main` is open. The app is still the stock Flutter starter.
+- `v0.1.0/main` is open. The app opens into a temporary FFmpeg test screen
+  (`lib/spike/`, REEL-3); REEL-6 replaces it with the real home screen.
 - The upload keystore exists (kept in the password manager) and its three repo
   secrets are set. `v0.1.0-rc.1` is the first signed prerelease, and its AAB
   has been uploaded to Google Play by hand.
