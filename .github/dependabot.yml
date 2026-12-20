@@ -1,0 +1,28 @@
+# From tkforgeworks/.github/templates/dependabot.yml, trimmed to the
+# ecosystems this repo uses. Weekly, grouped, so it produces one PR per
+# ecosystem instead of a flood.
+#
+# target-branch names the ACTIVE release branch; change every entry each time
+# a new release branch is cut, in a PR straight into main (Dependabot reads
+# this file only from the default branch). Security updates ignore it and
+# open against main: retarget those by hand. See tkforgeworks/.github
+# docs/branching-and-release.md, "Dependabot".
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    target-branch: v0.1.0/main   # the active release branch
+    schedule:
+      interval: weekly
+    groups:
+      actions:
+        patterns: ["*"]
+
+  - package-ecosystem: pub
+    directory: /
+    target-branch: v0.1.0/main   # the active release branch
+    schedule:
+      interval: weekly
+    groups:
+      pub-minor-patch:
+        update-types: [minor, patch]

@@ -1,0 +1,56 @@
+# OS files
+.DS_Store
+Thumbs.db
+
+# Editor directories and IDE project files
+.vscode/
+.idea/
+*.iml
+*.ipr
+*.iws
+*.swp
+
+# Logs
+*.log
+
+# Environment
+.env
+.env.local
+
+# Claude Code local settings (machine-specific permissions)
+.claude/settings.local.json
+
+# Flutter / Dart / Pub
+.dart_tool/
+.flutter-plugins
+.flutter-plugins-dependencies
+.pub-cache/
+.pub/
+/build/
+/coverage/
+migrate_working_dir/
+**/doc/api/
+
+# Symbolication / obfuscation
+app.*.symbols
+app.*.map.json
+
+# Android build outputs and local machine config
+/android/app/debug
+/android/app/profile
+/android/app/release
+/android/local.properties
+
+# Release signing: the keystore and key.properties are never committed
+/android/key.properties
+*.jks
+*.keystore
+
+# Release artifacts built by scripts/release/*
+/release/
+
+# Build-time defines written by the release pipeline
+/config/release.json
+
+# FVM's local SDK link (.fvmrc is committed)
+.fvm/
