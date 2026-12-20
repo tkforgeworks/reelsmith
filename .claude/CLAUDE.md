@@ -78,4 +78,5 @@ Flutter 3.47.5 / Dart 3.13.4. Package `reelsmith`, application id
 - The upload keystore exists (kept in the password manager) and its three repo
   secrets are set. `v0.1.0-rc.1` is the first signed prerelease, and its AAB
   has been uploaded to Google Play by hand.
-- The Play upload and Discord jobs are not wired.
+- `release.yml` announces each published release in Discord, using the
+  `DISCORD_RELEASE_WEBHOOK_URL` repo secret. The Play upload job is not wired.
