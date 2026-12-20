@@ -12,8 +12,11 @@
 # ANDROID_KEY_ALIAS repo secrets (scripts/release/new-android-keystore.sh).
 # Without them the Android build fails on purpose.
 #
-# Not wired yet: the Google Play upload (release-play-store.yml) and the
-# Discord announcement (announce-release.yml).
+# Each published release, RCs included, is then announced in the product's
+# Discord channel. That needs the DISCORD_RELEASE_WEBHOOK_URL repo secret;
+# without it the release still publishes but the announce job fails.
+#
+# Not wired yet: the Google Play upload (release-play-store.yml).
 name: Release
 
 on:
@@ -36,3 +39,15 @@ jobs:
       java-version: '21'
       build-windows: false
     secrets: inherit
+
+  announce:
+    needs: release
+    if: needs.release.outputs.released == 'true'
+    permissions:
+      contents: read
+    uses: tkforgeworks/.github/.github/workflows/announce-release.yml@main
+    with:
+      tag: v${{ needs.release.outputs.version }}
+      product-name: Reelsmith
+    secrets:
+      DISCORD_RELEASE_WEBHOOK_URL: ${{ secrets.DISCORD_RELEASE_WEBHOOK_URL }}
