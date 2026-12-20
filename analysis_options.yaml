@@ -1,0 +1,14 @@
+# Analyzer and lint configuration. CI runs `flutter analyze` and
+# `dart format --set-exit-if-changed .` from the repo root (org ci-flutter.yml).
+# Note: `dart format` does not honour the excludes below.
+include: package:flutter_lints/flutter.yaml
+
+analyzer:
+  exclude:
+    - build/**
+    - android/**
+    - ios/**
+
+linter:
+  rules:
+    prefer_single_quotes: true
