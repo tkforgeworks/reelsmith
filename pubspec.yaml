@@ -1,0 +1,23 @@
+name: reelsmith
+description: "A simple one-second-a-day video app. A TK ForgeWorks product."
+publish_to: 'none'
+
+# X.Y.Z[-rc.N]+BUILD. The release branch name (vX.Y.Z/main) is the source of
+# X.Y.Z; scripts/release/bump-version.{sh,ps1} rewrites this line. BUILD is the
+# Android versionCode and must go up on every build that reaches a device.
+version: 0.1.0+1
+
+environment:
+  sdk: ^3.13.4
+
+dependencies:
+  flutter:
+    sdk: flutter
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0
+
+flutter:
+  uses-material-design: true

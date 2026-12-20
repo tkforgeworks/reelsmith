@@ -1,0 +1,79 @@
+# Reelsmith — Claude Reference
+
+## What this is
+
+A simple one-second-a-day video app: record or import a clip each day, keep one
+second of it, and compile the days into one video. Android first. Current
+phase: repo setup for `0.1.0`. The UI/UX design is not settled, so don't build
+screens, theme or navigation until it is.
+
+**This repo is public.** Never name or describe a person the app is for, or
+quote personal details from Jira, in code, docs, commits, branches or PRs. Say
+"the user". The copyright holder in `NOTICE` and the `CODEOWNERS` handle are
+the only exceptions.
+
+## Stack & commands
+
+Flutter 3.47.5 / Dart 3.13.4. Package `reelsmith`, application id
+`com.tkforgeworks.reelsmith`.
+
+| Task | Command |
+|---|---|
+| Install | `flutter pub get` |
+| Format check | `dart format --output=none --set-exit-if-changed .` |
+| Lint | `flutter analyze` |
+| Test | `flutter test` |
+| Release build | `scripts/release/build-android.sh` (`ANDROID_SIGNING=debug` for a dry run without the keystore) |
+
+## Repo & process conventions (org standard)
+
+- Branching (org standard, `tkforgeworks/.github/docs/branching-and-release.md`):
+  `main` is the released state; work accumulates on the current release branch
+  `vX.Y.Z/main` (currently `v0.1.0/main`); topic branches PR **into the
+  release branch**, never into `main`; the release branch reaches `main` via a
+  release PR.
+- `main` is protected by the org repository ruleset: PR-only, no force-push or
+  deletion, **no bypass actors** (not even admins). Required check: `ci / ci`.
+  Release branches (`v*/main`) have a second ruleset: no force-push/deletion,
+  no required check (the bump scripts push to them directly).
+  Topic branches are deleted automatically when their PR merges (repo
+  setting); a finished release branch is deleted by hand.
+  Standard: `tkforgeworks/.github/docs/branch-protection-ruleset.md`.
+- CI consumes the shared reusable workflow
+  `tkforgeworks/.github/.github/workflows/ci-flutter.yml@main`.
+  Don't hand-roll steps that belong in the shared workflow — change it there.
+  It does not build the app; builds belong to `release.yml`. Jobs run on
+  `ubuntu-*`; a Windows or macOS job only when it builds or tests something
+  specific to that OS, with a comment saying why.
+- The Flutter version is pinned in `ci.yml`, `release.yml` and `.fvmrc`. Move
+  all three together.
+- **Commit subjects are the changelog.** `REEL-N: Imperative summary`.
+  Bug fixes: `REEL-N: Fix ...`. Release notes are generated from subjects by
+  `release-notes.yml`; `ticket-prefix: REEL`.
+- Jira project **Reelsmith**, key **`REEL`**. Move a ticket to *In
+  Progress* when its branch opens. **Never close a ticket unless asked** —
+  comment "Actions taken" + commit hash and leave it for the human to verify.
+- Branch names: `vX.Y.Z/REEL-N-short-topic`, cut from and PR'd into
+  `vX.Y.Z/main`.
+- Releases (tagless pipeline): **never hand-edit the version or push tags.**
+  `scripts/release/bump-version.{ps1,sh} <rc|final>` on the `vX.Y.Z/main`
+  branch (the base version comes from the branch name). CI creates the tag
+  when it publishes.
+- When a new release branch is cut, point every `target-branch` in
+  `.github/dependabot.yml` at it, in a PR straight into `main`.
+- License: **Apache-2.0** (`LICENSE` is the verbatim Apache text — never
+  edit it). Image assets (`.svg`/`.png`/etc.) are **all rights reserved** via
+  `NOTICE`. Standard: `tkforgeworks/.github/docs/licensing.md`.
+- Update this file as the last step of closing any ticket that changed
+  conventions, architecture, or status.
+
+## Architecture decisions (locked)
+
+- Android only for `0.1.0`; `ios/` is kept but not built.
+- The application id is permanent once a build reaches Google Play.
+
+## Current status
+
+- `v0.1.0/main` is open. The app is still the stock Flutter starter.
+- The upload keystore and its repo secrets don't exist yet, so an RC build
+  fails until they do. The Play upload and Discord jobs are not wired.

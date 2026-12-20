@@ -1,0 +1,38 @@
+# Consumes the org standard tagless Flutter release pipeline
+# (tkforgeworks/.github release-flutter.yml). Android only for now.
+#
+#   scripts/release/bump-version.sh rc     on vX.Y.Z/main → prerelease vX.Y.Z-rc.N
+#   scripts/release/bump-version.sh final  on vX.Y.Z/main → release PR; merging
+#                                          into main cuts the stable vX.Y.Z
+#
+# The workflow self-gates on whether the version's tag exists and creates the
+# tag when it publishes. Never hand-edit the version or push tags.
+#
+# Signing needs the ANDROID_KEYSTORE_BASE64 / ANDROID_KEYSTORE_PASSWORD /
+# ANDROID_KEY_ALIAS repo secrets (scripts/release/new-android-keystore.sh).
+# Without them the Android build fails on purpose.
+#
+# Not wired yet: the Google Play upload (release-play-store.yml) and the
+# Discord announcement (announce-release.yml).
+name: Release
+
+on:
+  push:
+    branches: [main, 'v*/main']
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    uses: tkforgeworks/.github/.github/workflows/release-flutter.yml@main
+    with:
+      ticket-prefix: REEL
+      flutter-version: '3.47.5'   # keep in step with ci.yml and .fvmrc
+      java-version: '21'
+      build-windows: false
+    secrets: inherit
