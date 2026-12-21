@@ -35,9 +35,13 @@ One `EditedMediaItem`:
 - **Frame:** `Presentation.createForWidthAndHeight(1080, 1920,
   LAYOUT_SCALE_TO_FIT_WITH_CROP)`, so landscape clips are centre-cropped to
   portrait. The rotation flag phones put on clips is applied first.
-- **Frame rate:** `setFrameRate(30)` is a maximum. 60 fps clips drop to 30;
-  24 fps clips stay at 24. Media3 doesn't duplicate frames to raise the rate.
-  Mixed rates should be fine in the joined MP4; rc.5 checks it.
+- **Frame rate:** at most 30 fps, with `FrameDropEffect`. 60 fps clips drop
+  to 30; 24 and 15 fps clips keep their rate, because Media3 never adds
+  frames. The joined MP4 plays mixed rates fine (rc.5). `setFrameRate(30)`
+  alone didn't cap a 60 fps clip on the test phone.
+- **Orientation:** Media3 stores portrait output as a 1920×1080 frame with a
+  90° rotate flag, like the phone's camera does. Players show it as
+  1080×1920. Checks must use the size after rotation (`VideoProbe.displayWidth`).
 - **Date stamp:** a PNG drawn with Flutter's canvas, placed with
   `BitmapOverlay` and `StaticOverlaySettings`, 32 px from the bottom-right
   corner.
@@ -80,6 +84,27 @@ Test phone: Google Pixel 10 Pro Fold, Android 17 (SDK 37), build
 CP3A.261005.005.
 
 ### rc.5 (Media3 1.9.2)
+
+The phone has one hardware H.264 encoder, `c2.google.avc.encoder`, and two
+software ones. Media3 used the hardware one for every clip.
+
+| | Test clips | My videos |
+|---|---|---|
+| Sources | 3 silent test cards (1920×1080@30, 1280×720@24, 1080×1920@60) | 4× 1080p HEVC (three portrait), one 200×172 H.264 @ 15 fps without sound |
+| Per segment | 593–669 ms | 558–822 ms |
+| Join (copied, no re-encode) | 149 ms, 3.01 s, 114 frames (all kept) | 310 ms, 5.14 s, 135 frames (all kept) |
+| Audio | 48 kHz stereo AAC, silence added | 48 kHz stereo AAC, silence added to the silent clip |
+| Total run | 4.2 s | 4.2 s |
+| Report | FAIL, see below | FAIL, see below |
+
+The joined videos looked right on the phone: upright, stamp bottom-right,
+landscape cards cropped, no glitches. Both FAILs were the check, not the
+video: it compared the stored 1920×1080 frame to 1080×1920 without taking
+the rotate flag into account. rc.6 fixes the check, caps 60 fps clips with
+`FrameDropEffect`, and stamps each segment with its own date so the
+per-segment overlay is visible.
+
+### rc.6
 
 To be filled in from the shared reports.
 

@@ -62,9 +62,7 @@ class SpikeRunner {
         if (e.hardware ?? false) e.name,
     };
 
-    final stamp = '${dir.path}/stamp.png';
-    await File(stamp).writeAsBytes(await renderDateStamp('20 DEC 2026'));
-    _log('Date stamp PNG: rendered with Flutter canvas');
+    _log('Date stamps: one per segment, counting back from today');
 
     var inputs = sources;
     if (sources.isEmpty) {
@@ -106,6 +104,11 @@ class SpikeRunner {
       final probe = await engine.probe(source);
       _log('Source $i: ${probe.describe}');
       final segment = '${dir.path}/segment$i.mp4';
+      final stamp = '${dir.path}/stamp$i.png';
+      final day = DateTime.now().subtract(
+        Duration(days: inputs.length - 1 - i),
+      );
+      await File(stamp).writeAsBytes(await renderDateStamp(stampText(day)));
       final result = await _step(
         'segment $i',
         () => engine.normalise(
@@ -118,7 +121,9 @@ class SpikeRunner {
       if (result == null) continue;
       segments.add(segment);
       segmentFrames += result.frames;
-      problems.addAll(segmentProblems(i, result));
+      problems.addAll(
+        segmentProblems('segment $i', result, await engine.probe(segment)),
+      );
       if (result.videoEncoder != null) encoders.add(result.videoEncoder!);
     }
     if (segments.length != inputs.length) {
@@ -144,8 +149,9 @@ class SpikeRunner {
     }
     if (ok != null) {
       output = joined;
-      _log('  probe: ${(await engine.probe(joined)).describe}');
-      problems.addAll(joinProblems(ok, segments.length, segmentFrames));
+      final probe = await engine.probe(joined);
+      _log('  probe: ${probe.describe}');
+      problems.addAll(joinProblems(ok, probe, segments.length, segmentFrames));
     }
 
     final hardware =
@@ -189,28 +195,48 @@ class SpikeRunner {
   }
 }
 
-/// What's wrong with segment [i], if anything: every segment must be one
+/// What's wrong with a segment, if anything: every segment must show as one
 /// second of 1080x1920 H.264 with 48 kHz stereo AAC, so they join cleanly.
-List<String> segmentProblems(int i, ExportInfo r) => [
-  if (r.width != VideoEngine.width || r.height != VideoEngine.height)
-    'segment $i is ${r.width}x${r.height}',
-  if ((r.durationMs - 1000).abs() > 100) 'segment $i lasts ${r.durationMs} ms',
-  if (r.videoMime != 'video/avc') 'segment $i video is ${r.videoMime}',
-  if (r.audioMime != 'audio/mp4a-latm') 'segment $i audio is ${r.audioMime}',
+/// The size comes from the probe, which knows about the rotate flag.
+List<String> segmentProblems(String name, ExportInfo r, VideoProbe p) => [
+  ...sizeProblems(name, p),
+  if ((r.durationMs - 1000).abs() > 100) '$name lasts ${r.durationMs} ms',
+  if (r.frames > VideoEngine.fps) '$name has ${r.frames} frames',
+  if (r.videoMime != 'video/avc') '$name video is ${r.videoMime}',
+  if (r.audioMime != 'audio/mp4a-latm') '$name audio is ${r.audioMime}',
   if (r.sampleRate != 48000 || r.channels != 2)
-    'segment $i audio is ${r.sampleRate} Hz ${r.channels}ch',
+    '$name audio is ${r.sampleRate} Hz ${r.channels}ch',
 ];
 
-/// What's wrong with the joined video: it must last one second per segment
-/// and keep every segment's frames.
-List<String> joinProblems(ExportInfo r, int segments, int segmentFrames) => [
+/// What's wrong with the joined video: it must show as 1080x1920, last one
+/// second per segment and keep every segment's frames.
+List<String> joinProblems(
+  ExportInfo r,
+  VideoProbe p,
+  int segments,
+  int segmentFrames,
+) => [
+  ...sizeProblems('joined video', p),
   if ((r.durationMs - segments * 1000).abs() > 100 * segments)
     'joined video lasts ${r.durationMs} ms, expected ${segments * 1000}',
   if (r.frames != segmentFrames)
     'joined video has ${r.frames} frames, segments had $segmentFrames',
-  if (r.width != VideoEngine.width || r.height != VideoEngine.height)
-    'joined video is ${r.width}x${r.height}',
 ];
+
+List<String> sizeProblems(String name, VideoProbe p) => [
+  if (p.displayWidth != VideoEngine.width ||
+      p.displayHeight != VideoEngine.height)
+    '$name shows as ${p.displayWidth}x${p.displayHeight}',
+];
+
+/// The stamp text for [day], e.g. `21 DEC 2026`.
+String stampText(DateTime day) {
+  const months = [
+    'JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', //
+    'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC',
+  ];
+  return '${day.day} ${months[day.month - 1]} ${day.year}';
+}
 
 /// A test card for the synthetic clips: a coloured frame with corner marks
 /// and a label, so cropping and orientation are visible in the joined video.

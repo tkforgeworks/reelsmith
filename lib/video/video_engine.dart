@@ -146,6 +146,13 @@ class VideoProbe {
 
   bool get hasAudio => audioMime != null;
 
+  bool get _sideways => rotation == 90 || rotation == 270;
+
+  /// Size as players show it. Media3, like the phone's camera, stores
+  /// portrait video as a landscape frame flagged to rotate 90 degrees.
+  int? get displayWidth => _sideways ? height : width;
+  int? get displayHeight => _sideways ? width : height;
+
   String get describe =>
       '${(durationMs / 1000).toStringAsFixed(3)} s, ${videoMime ?? 'no video'} '
       '${width}x$height'
