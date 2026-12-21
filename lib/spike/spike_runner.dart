@@ -1,6 +1,7 @@
 import 'dart:io';
 import 'dart:ui' as ui;
 
+import 'package:device_info_plus/device_info_plus.dart';
 import 'package:ffmpeg_kit_flutter_new_min/ffmpeg_kit.dart';
 import 'package:ffmpeg_kit_flutter_new_min/ffmpeg_kit_config.dart';
 import 'package:ffmpeg_kit_flutter_new_min/ffprobe_kit.dart';
@@ -30,7 +31,9 @@ class SpikeRunner {
   }
 
   /// Runs every check. [sources] are the user's own videos; when empty, three
-  /// synthetic clips of different sizes and frame rates are made first.
+  /// synthetic clips of different sizes and frame rates are used. Either way
+  /// the hardware encoder variants are tried first on a synthetic clip, and
+  /// the first that works encodes the segments.
   Future<void> run({List<String> sources = const []}) async {
     final total = Stopwatch()..start();
     final dir = Directory(
@@ -39,80 +42,98 @@ class SpikeRunner {
     if (dir.existsSync()) dir.deleteSync(recursive: true);
     dir.createSync(recursive: true);
 
+    final device = await DeviceInfoPlugin().androidInfo;
     _log('# REEL-3 FFmpeg spike report');
-    _log('Android: ${Platform.operatingSystemVersion}');
+    _log('Phone: ${device.manufacturer} ${device.model}');
+    _log(
+      'Android: ${device.version.release} (SDK ${device.version.sdkInt}), '
+      'build ${device.display}',
+    );
     _log('FFmpegKit: ${await FFmpegKitConfig.getVersion()}');
     _log('FFmpeg: ${await FFmpegKitConfig.getFFmpegVersion()}');
-    _log('Build date: ${await FFmpegKitConfig.getBuildDate()}');
     await _checkBuild();
 
     final stamp = '${dir.path}/stamp.png';
     await File(stamp).writeAsBytes(await renderDateStamp('20 DEC 2026'));
     _log('Date stamp PNG: rendered with Flutter canvas');
 
-    var inputs = sources;
-    if (inputs.isEmpty) {
-      _log('\n## Synthetic sources (software mpeg4, 4 s each)');
-      inputs = [];
-      const variants = [
-        ('1920x1080', 30, 440),
-        ('1280x720', 24, 660),
-        ('1080x1920', 60, 880),
-      ];
-      for (final (i, (size, rate, tone)) in variants.indexed) {
-        final path = '${dir.path}/source$i.mp4';
-        final ok = await _ffmpeg(
-          'source $i ($size @ $rate fps)',
-          testSourceArgs(size: size, rate: rate, toneHz: tone, output: path),
-        );
-        if (ok) inputs.add(path);
-      }
-    } else {
-      _log('\n## Sources: ${inputs.length} picked videos');
+    _log('\n## Synthetic sources (software mpeg4, 4 s each)');
+    final synthetic = <String>[];
+    const variants = [
+      ('1920x1080', 30, 440),
+      ('1280x720', 24, 660),
+      ('1080x1920', 60, 880),
+    ];
+    for (final (i, (size, rate, tone)) in variants.indexed) {
+      if (i > 0 && sources.isNotEmpty) break; // only the matrix clip needed
+      final path = '${dir.path}/source$i.mp4';
+      final ok = await _ffmpeg(
+        'source $i ($size @ $rate fps)',
+        testSourceArgs(size: size, rate: rate, toneHz: tone, output: path),
+      );
+      if (ok) synthetic.add(path);
     }
-    if (inputs.isEmpty) {
-      _log('\nRESULT: FAIL, no source clips to work with');
+    if (synthetic.isEmpty) {
+      _log('\nRESULT: FAIL, could not make a synthetic clip');
       return;
     }
 
-    _log('\n## Normalise: 1 s, ${width}x$height, $fps fps, stamp overlay, AAC');
-    final segments = <String>[];
-    var encoders = VideoEncoder.values.toList();
-    for (final (i, source) in inputs.indexed) {
-      final probe = await _probe(source);
-      _log('Source $i: ${probe.describe}');
-      final segment = '${dir.path}/segment$i.mp4';
-      var done = false;
-      for (final encoder in List.of(encoders)) {
-        final ok = await _ffmpeg(
-          'segment $i with ${encoder.ffmpegName}',
-          normaliseArgs(
-            source: source,
-            startSeconds: middleSecond(probe.duration),
-            stampPng: stamp,
-            sourceHasAudio: probe.hasAudio,
-            encoder: encoder,
-            output: segment,
-          ),
+    _log('\n## Hardware encoder matrix (1 s of source 0 each)');
+    final working = <EncoderVariant>[];
+    for (final variant in hardwareVariants) {
+      final out = '${dir.path}/matrix-${hardwareVariants.indexOf(variant)}.mp4';
+      final ok = await _ffmpeg(
+        '${variant.id}: ${variant.describe}',
+        normaliseArgs(
+          source: synthetic.first,
+          startSeconds: 1.5,
+          stampPng: stamp,
+          sourceHasAudio: true,
+          variant: variant,
+          output: out,
+        ),
+        tailLines: 6,
+      );
+      if (ok) {
+        working.add(variant);
+        _log(
+          '  -> ${(await _probe(out)).describe}, '
+          '${(File(out).lengthSync() / 1024).round()} KiB',
         );
-        if (ok) {
-          done = true;
-          break;
-        }
-        // An encoder that failed once is not retried for later segments, so
-        // every segment uses the same one and they can still be joined.
-        encoders.remove(encoder);
-      }
-      if (done) {
-        segments.add(segment);
-        _log('  -> ${(await _probe(segment)).describe}');
       }
     }
     _log(
-      'Encoder used: ${encoders.isEmpty ? 'none' : encoders.first.ffmpegName}',
+      'Working hardware variants: '
+      '${working.isEmpty ? 'none' : working.map((v) => v.id).join(', ')}',
     );
-    if (segments.isEmpty) {
-      _log('\nRESULT: FAIL, no segment could be encoded');
+    final chosen =
+        working.where((v) => v.isPortrait).firstOrNull ?? softwareFallback;
+    if (chosen == softwareFallback && working.isNotEmpty) {
+      _log(
+        'Note: only non-portrait variants worked; using mpeg4 for the '
+        'portrait segments.',
+      );
+    }
+
+    final inputs = sources.isEmpty ? synthetic : sources;
+    _log(
+      sources.isEmpty
+          ? '\n## Sources: ${inputs.length} synthetic clips'
+          : '\n## Sources: ${inputs.length} picked videos',
+    );
+
+    var segments = <String>[];
+    var used = chosen;
+    for (final attempt in {chosen, softwareFallback}) {
+      used = attempt;
+      _log('\n## Normalise with ${attempt.describe}');
+      segments = await _normaliseAll(inputs, stamp, dir, attempt);
+      if (segments.length == inputs.length) break;
+      _log('Not every clip encoded; retrying all with the next encoder.');
+    }
+    _log('Encoder used: ${used.describe}');
+    if (segments.length != inputs.length) {
+      _log('\nRESULT: FAIL, segments could not be encoded');
       return;
     }
 
@@ -130,8 +151,40 @@ class SpikeRunner {
     }
 
     _log('\nTotal: ${total.elapsedMilliseconds} ms');
-    final pass = joinedOk && segments.length == inputs.length;
-    _log('RESULT: ${pass ? 'PASS' : 'FAIL'}');
+    _log(
+      'RESULT: ${joinedOk ? 'PASS' : 'FAIL'}'
+      '${used.isHardware ? '' : ' (software mpeg4 only)'}',
+    );
+  }
+
+  /// Normalises every input with [variant]; stops at the first failure.
+  Future<List<String>> _normaliseAll(
+    List<String> inputs,
+    String stamp,
+    Directory dir,
+    EncoderVariant variant,
+  ) async {
+    final segments = <String>[];
+    for (final (i, source) in inputs.indexed) {
+      final probe = await _probe(source);
+      _log('Source $i: ${probe.describe}');
+      final segment = '${dir.path}/segment$i.mp4';
+      final ok = await _ffmpeg(
+        'segment $i',
+        normaliseArgs(
+          source: source,
+          startSeconds: middleSecond(probe.duration),
+          stampPng: stamp,
+          sourceHasAudio: probe.hasAudio,
+          variant: variant,
+          output: segment,
+        ),
+      );
+      if (!ok) return segments;
+      segments.add(segment);
+      _log('  -> ${(await _probe(segment)).describe}');
+    }
+    return segments;
   }
 
   /// Checks the build has the pieces the app needs and nothing GPL.
@@ -162,14 +215,20 @@ class SpikeRunner {
 
   /// Runs one FFmpeg command, logs its time, and on failure the tail of its
   /// log so the cause can be read off the report.
-  Future<bool> _ffmpeg(String label, List<String> args) async {
+  Future<bool> _ffmpeg(
+    String label,
+    List<String> args, {
+    int tailLines = 12,
+  }) async {
     final clock = Stopwatch()..start();
     final session = await FFmpegKit.executeWithArguments(args);
     final ok = ReturnCode.isSuccess(await session.getReturnCode());
     _log('$label: ${ok ? 'ok' : 'FAILED'} in ${clock.elapsedMilliseconds} ms');
     if (!ok) {
       final log = (await session.getOutput() ?? '').trim().split('\n');
-      final tail = log.length > 12 ? log.sublist(log.length - 12) : log;
+      final tail = log.length > tailLines
+          ? log.sublist(log.length - tailLines)
+          : log;
       _log('  ffmpeg ${args.join(' ')}');
       for (final line in tail) {
         _log('  | $line');

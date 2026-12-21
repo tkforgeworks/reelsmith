@@ -5,13 +5,16 @@ void main() {
   group('normaliseArgs', () {
     List<String> build({
       bool audio = true,
-      VideoEncoder enc = VideoEncoder.mediacodec,
+      EncoderVariant enc = const EncoderVariant(
+        id: 'A',
+        encoder: 'h264_mediacodec',
+      ),
     }) => normaliseArgs(
       source: 'in.mp4',
       startSeconds: 1.5,
       stampPng: 'stamp.png',
       sourceHasAudio: audio,
-      encoder: enc,
+      variant: enc,
       output: 'out.mp4',
     );
 
@@ -40,11 +43,67 @@ void main() {
     test('encodes with the chosen video encoder and AAC audio', () {
       expect(build(), containsAllInOrder(['-c:v', 'h264_mediacodec']));
       expect(
-        build(enc: VideoEncoder.mpeg4),
-        containsAllInOrder(['-c:v', 'mpeg4']),
+        build(enc: softwareFallback),
+        containsAllInOrder(['-c:v', 'mpeg4', '-q:v', '3']),
       );
       expect(build(), containsAllInOrder(['-c:a', 'aac']));
       expect(build().last, 'out.mp4');
+    });
+  });
+
+  group('encoder variants', () {
+    String filterOf(EncoderVariant v) {
+      final args = normaliseArgs(
+        source: 'in.mp4',
+        startSeconds: 0,
+        stampPng: 's.png',
+        sourceHasAudio: true,
+        variant: v,
+        output: 'o.mp4',
+      );
+      return args[args.indexOf('-filter_complex') + 1];
+    }
+
+    test('hand the encoder their pixel format and frame size', () {
+      const v = EncoderVariant(
+        id: 'x',
+        encoder: 'h264_mediacodec',
+        pixelFormat: 'nv12',
+        width: 1920,
+        height: 1080,
+      );
+      expect(filterOf(v), contains('scale=1920:1080:'));
+      expect(filterOf(v), contains('crop=1920:1080'));
+      expect(filterOf(v), endsWith('format=nv12[v]'));
+      expect(v.isPortrait, isFalse);
+    });
+
+    test('pass their encoder options after the encoder', () {
+      const v = EncoderVariant(
+        id: 'x',
+        encoder: 'h264_mediacodec',
+        options: ['-ndk_codec', '1'],
+      );
+      expect(v.videoArgs, [
+        '-c:v',
+        'h264_mediacodec',
+        '-b:v',
+        '8M',
+        '-g',
+        '30',
+        '-ndk_codec',
+        '1',
+      ]);
+    });
+
+    test('hardware matrix tries only h264_mediacodec, with unique ids', () {
+      expect(hardwareVariants.every((v) => v.isHardware), isTrue);
+      expect(
+        hardwareVariants.map((v) => v.id).toSet(),
+        hasLength(hardwareVariants.length),
+      );
+      expect(hardwareVariants.first.pixelFormat, 'yuv420p'); // the rc.3 setup
+      expect(softwareFallback.isHardware, isFalse);
     });
   });
 
