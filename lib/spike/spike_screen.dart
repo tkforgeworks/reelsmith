@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:video_player/video_player.dart';
 
+import '../share/share_sheet.dart';
 import 'spike_runner.dart';
 
 /// REEL-3 test screen: runs the FFmpeg checks on the phone, shows the report
@@ -56,12 +57,22 @@ class _SpikeScreenState extends State<SpikeScreen> {
     });
   }
 
+  String get _report => _lines.join('\n');
+
   Future<void> _copy() async {
-    final text = _runner?.report ?? _lines.join('\n');
-    await Clipboard.setData(ClipboardData(text: text));
+    await Clipboard.setData(ClipboardData(text: _report));
     if (!mounted) return;
     ScaffoldMessenger.of(context)
         .showSnackBar(const SnackBar(content: Text('Report copied')));
+  }
+
+  Future<void> _shareReport() =>
+      ShareSheet.shareText(_report, subject: 'REEL-3 report');
+
+  Future<void> _shareVideo() async {
+    final output = _runner?.output;
+    if (output == null) return;
+    await ShareSheet.shareVideo(output, subject: 'REEL-3 joined video');
   }
 
   @override
@@ -77,6 +88,16 @@ class _SpikeScreenState extends State<SpikeScreen> {
       appBar: AppBar(
         title: const Text('FFmpeg check'),
         actions: [
+          IconButton(
+            tooltip: 'Share report',
+            onPressed: _lines.isEmpty || _running ? null : _shareReport,
+            icon: const Icon(Icons.share),
+          ),
+          IconButton(
+            tooltip: 'Share video',
+            onPressed: _player == null || _running ? null : _shareVideo,
+            icon: const Icon(Icons.movie),
+          ),
           IconButton(
             tooltip: 'Copy report',
             onPressed: _lines.isEmpty || _running ? null : _copy,

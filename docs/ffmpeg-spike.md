@@ -62,29 +62,61 @@ ffmpeg -y -f concat -safe 0 -i list.txt -c copy -movflags +faststart joined.mp4
 
 ## Fallback if the hardware encoder fails
 
-If `h264_mediacodec` is missing or fails on a phone, the spike switches to
-FFmpeg's built-in `mpeg4` encoder (`-c:v mpeg4 -q:v 3`). It's software-only,
-LGPL, and present in every build. Its files are bigger and lower quality
-than H.264, but they play everywhere and still join with stream copy.
+If `h264_mediacodec` doesn't work on a phone, the spike switches to FFmpeg's
+built-in `mpeg4` encoder (`-c:v mpeg4 -q:v 3`). It's software-only, LGPL,
+and present in every build. It's fast enough (about 0.6–1 s per segment on
+the test phone), and the segments still join with stream copy.
 
-The spike never mixes encoders within one video. Once an encoder fails, it
-isn't tried again for later segments.
+The catch is playback. MPEG-4 Part 2 at 1080×1920 plays on Android and
+desktop players, but iPhones and some apps only play it at small sizes. A
+video meant to be shared needs H.264, so `mpeg4` is a fallback, not the plan.
 
-An LGPL software H.264 encoder (OpenH264) would need a different FFmpegKit
-variant. That's only worth looking at if MediaCodec turns out to be
-unreliable across phones.
+The spike never mixes encoders within one video. If the chosen encoder fails
+on any clip, every clip is encoded again with the next one.
+
+## Hardware encoder matrix (rc.4)
+
+On rc.3, `h264_mediacodec` failed on the first frame on the test phone with
+`java.lang.IllegalStateException: Invalid to call at Released state`. That
+means the encoder turned down its configuration and FFmpeg only found out on
+the first frame. From rc.4, the spike encodes one second of a synthetic clip
+with each of these variants before the main run, and uses the first portrait
+variant that works:
+
+| Id | Changes from A |
+|---|---|
+| A | none: `yuv420p`, 1080×1920, 8 Mbit/s (the rc.3 setup) |
+| B | `nv12` input |
+| C | `nv12`, landscape 1920×1080 (checks whether portrait is the problem) |
+| D | `nv12`, 720×1280 |
+| E | `nv12`, `-bitrate_mode cbr` |
+| F | `nv12`, `-profile:v baseline` |
+| G | `nv12`, `-ndk_codec 1` (Android's NDK MediaCodec instead of the Java one) |
+| H | `yuv420p`, `-ndk_codec 1` |
+
+If none of them work, the next step is to make the final video's H.264 with
+Android's own Media3 Transformer instead of FFmpeg, and keep FFmpeg for the
+per-day segments.
 
 ## Results on a real phone
 
-Run the check from the app's test screen (0.1.0-rc.2), using test clips and
-then your own videos, and paste the copied reports here.
+### rc.3 (FFmpegKit 8.0.0, FFmpeg n9.1, Android build CP3A.261005.005)
 
 | | Test clips | My videos |
 |---|---|---|
-| Phone / Android | | |
-| `h264_mediacodec` available | | |
-| Encoder used | | |
-| Per segment (ms) | | |
-| Concat (ms) | | |
-| Joined duration | | |
-| Result | | |
+| Sources | 3 synthetic (1920×1080@30, 1280×720@24, 1080×1920@60) | 5 picked: four 1080p HEVC with variable frame rate, one 200×172 H.264 without sound |
+| `h264_mediacodec` in the build | yes | yes |
+| `--enable-gpl` | absent | absent |
+| Hardware encode | failed (`Released state`) | failed (`Released state`) |
+| Encoder used | `mpeg4` | `mpeg4` |
+| Per segment | 566–716 ms | 573–1063 ms |
+| Concat (stream copy) | 47 ms | 88 ms |
+| Joined | 3.021 s, 1080×1920, AAC | 5.021 s, 1080×1920, AAC |
+| Total run | 8.6 s (with making the sources) | 6.8 s |
+| Result | PASS | PASS |
+
+The clip without sound got silent AAC and joined cleanly.
+
+### rc.4
+
+Shared from the app's report button; to be filled in.
