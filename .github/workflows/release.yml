@@ -16,7 +16,15 @@
 # Discord channel. That needs the DISCORD_RELEASE_WEBHOOK_URL repo secret;
 # without it the release still publishes but the announce job fails.
 #
-# Not wired yet: the Google Play upload (release-play-store.yml).
+# Google Play: once the release is published, the play-store job (org
+# release-play-store.yml) uploads its AAB to Play. Release candidates go to
+# the internal testing track; stable releases go to the track in the repo
+# variable PLAY_STABLE_TRACK (internal, alpha or beta; unset means internal).
+# Auth is keyless Workload Identity Federation: the repo variables
+# GCP_WORKLOAD_IDENTITY_PROVIDER and PLAY_SERVICE_ACCOUNT name the GitHub
+# OIDC provider and Reelsmith's own service account, which is invited in the
+# Play Console with release rights on the app. A failed upload leaves the
+# GitHub release in place; re-run just the play-store job.
 name: Release
 
 on:
@@ -39,6 +47,21 @@ jobs:
       java-version: '21'
       build-windows: false
     secrets: inherit
+
+  play-store:
+    needs: release
+    if: needs.release.outputs.released == 'true'
+    permissions:
+      contents: read
+      id-token: write
+    uses: tkforgeworks/.github/.github/workflows/release-play-store.yml@main
+    with:
+      tag: v${{ needs.release.outputs.version }}
+      package-name: com.tkforgeworks.reelsmith
+      # RCs to internal; stable to vars.PLAY_STABLE_TRACK, unset = internal
+      track: ${{ contains(needs.release.outputs.version, '-') && 'internal' || vars.PLAY_STABLE_TRACK || 'internal' }}
+      workload-identity-provider: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+      service-account: ${{ vars.PLAY_SERVICE_ACCOUNT }}
 
   announce:
     needs: release
