@@ -18,6 +18,7 @@ import androidx.media3.common.audio.ChannelMixingMatrix
 import androidx.media3.common.audio.SonicAudioProcessor
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.effect.BitmapOverlay
+import androidx.media3.effect.FrameDropEffect
 import androidx.media3.effect.OverlayEffect
 import androidx.media3.effect.Presentation
 import androidx.media3.effect.StaticOverlaySettings
@@ -123,7 +124,7 @@ class VideoEngine(private val context: Context, messenger: BinaryMessenger) :
 
     /**
      * One second of `source` from `startMs`, scaled and cropped to fill
-     * width x height, at most `fps`, with the `stampPng` overlay in the
+     * width x height, at most `fps` (frames dropped, never added), with the `stampPng` overlay in the
      * bottom-right corner `marginPx` from the edges. Audio is resampled to
      * 48 kHz stereo; a source without sound gets silence, so every segment
      * has the same tracks and formats.
@@ -151,12 +152,15 @@ class VideoEngine(private val context: Context, messenger: BinaryMessenger) :
                 .setBackgroundFrameAnchor(1f - 2f * margin / width, -1f + 2f * margin / height)
                 .build(),
         )
+        val fps: Int = call.arg("fps")
         val item = EditedMediaItem.Builder(media)
-            .setFrameRate(call.arg("fps"))
             .setEffects(
                 Effects(
                     audioTo48kStereo(),
                     listOf(
+                        // EditedMediaItem.setFrameRate didn't cap a 60 fps clip
+                        // on the test phone (rc.5); this drop effect does.
+                        FrameDropEffect.createDefaultFrameDropEffect(fps.toFloat()),
                         Presentation.createForWidthAndHeight(
                             width, height, Presentation.LAYOUT_SCALE_TO_FIT_WITH_CROP,
                         ),
