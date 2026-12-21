@@ -1,0 +1,204 @@
+import 'package:flutter/services.dart';
+
+/// The app's video engine: Media3 Transformer on Android
+/// (android/.../VideoEngine.kt), over the `reelsmith/video` channel. Cuts one
+/// second of a clip into a fixed-format segment and joins segments, as H.264
+/// and AAC in MP4. A failed export throws a [PlatformException] whose code is
+/// Media3's error code name and whose message lists every cause.
+class VideoEngine {
+  const VideoEngine([this._channel = const MethodChannel('reelsmith/video')]);
+
+  final MethodChannel _channel;
+
+  /// Segment frame size and maximum frame rate.
+  static const width = 1080, height = 1920, fps = 30;
+
+  /// Distance of the date stamp from the bottom-right corner, in pixels.
+  static const stampMarginPx = 32;
+
+  Future<EngineInfo> info() async =>
+      EngineInfo.fromMap(await _invoke<Map<Object?, Object?>>('info', {}));
+
+  Future<VideoProbe> probe(String path) async => VideoProbe.fromMap(
+    await _invoke<Map<Object?, Object?>>('probe', {'path': path}),
+  );
+
+  /// One second of [source] from [startMs], filling the segment frame, with
+  /// the [stampPng] overlay, written to [output].
+  Future<ExportInfo> normalise({
+    required String source,
+    required int startMs,
+    required String stampPng,
+    required String output,
+  }) => _export('normalise', {
+    'source': source,
+    'startMs': startMs,
+    'stampPng': stampPng,
+    'output': output,
+    'width': width,
+    'height': height,
+    'fps': fps,
+    'marginPx': stampMarginPx,
+  });
+
+  /// Joins [segments] in order into [output]. With [transmux] the segments
+  /// are copied without re-encoding, which needs them all in one format.
+  Future<ExportInfo> concat({
+    required List<String> segments,
+    required String output,
+    bool transmux = true,
+  }) => _export('concat', {
+    'segments': segments,
+    'output': output,
+    'transmux': transmux,
+  });
+
+  /// A silent video of the still [image], for test clips.
+  Future<ExportInfo> imageToVideo({
+    required String image,
+    required int durationMs,
+    required int fps,
+    required String output,
+  }) => _export('imageToVideo', {
+    'image': image,
+    'durationMs': durationMs,
+    'fps': fps,
+    'output': output,
+  });
+
+  Future<ExportInfo> _export(String method, Map<String, Object?> args) async =>
+      ExportInfo.fromMap(await _invoke<Map<Object?, Object?>>(method, args));
+
+  Future<T> _invoke<T>(String method, Map<String, Object?> args) async {
+    final value = await _channel.invokeMethod<T>(method, args);
+    if (value == null) {
+      throw PlatformException(code: 'NO_RESULT', message: '$method: no result');
+    }
+    return value;
+  }
+}
+
+/// Start of the kept second: the middle of the clip, so a slow start
+/// (fumbling with the phone) isn't what gets kept.
+int middleSecondMs(int durationMs) =>
+    durationMs <= 1000 ? 0 : (durationMs - 1000) ~/ 2;
+
+class EngineInfo {
+  const EngineInfo({required this.media3, required this.h264Encoders});
+
+  factory EngineInfo.fromMap(Map<Object?, Object?> m) => EngineInfo(
+    media3: m['media3'] as String,
+    h264Encoders: [
+      for (final e in m['h264Encoders'] as List<Object?>)
+        H264Encoder.fromMap(e as Map<Object?, Object?>),
+    ],
+  );
+
+  final String media3;
+  final List<H264Encoder> h264Encoders;
+}
+
+class H264Encoder {
+  const H264Encoder({
+    required this.name,
+    required this.hardware,
+    required this.portrait1080p30,
+  });
+
+  factory H264Encoder.fromMap(Map<Object?, Object?> m) => H264Encoder(
+    name: m['name'] as String,
+    hardware: m['hardware'] as bool?,
+    portrait1080p30: m['portrait1080p30'] as bool,
+  );
+
+  final String name;
+
+  /// Null on Android 9 and older, which can't tell.
+  final bool? hardware;
+  final bool portrait1080p30;
+}
+
+class VideoProbe {
+  const VideoProbe({
+    required this.durationMs,
+    this.width,
+    this.height,
+    this.rotation,
+    this.frameRate,
+    this.videoMime,
+    this.audioMime,
+  });
+
+  factory VideoProbe.fromMap(Map<Object?, Object?> m) => VideoProbe(
+    durationMs: (m['durationMs'] as num).toInt(),
+    width: m['width'] as int?,
+    height: m['height'] as int?,
+    rotation: m['rotation'] as int?,
+    frameRate: (m['frameRate'] as num?)?.toDouble(),
+    videoMime: m['videoMime'] as String?,
+    audioMime: m['audioMime'] as String?,
+  );
+
+  final int durationMs;
+  final int? width, height, rotation;
+  final double? frameRate;
+  final String? videoMime, audioMime;
+
+  bool get hasAudio => audioMime != null;
+
+  String get describe =>
+      '${(durationMs / 1000).toStringAsFixed(3)} s, ${videoMime ?? 'no video'} '
+      '${width}x$height'
+      '${rotation != null && rotation != 0 ? ' rot $rotation' : ''}'
+      '${frameRate != null ? ' ${frameRate!.toStringAsFixed(1)} fps' : ''}, '
+      'audio ${audioMime ?? 'none'}';
+}
+
+class ExportInfo {
+  const ExportInfo({
+    required this.elapsedMs,
+    required this.durationMs,
+    required this.width,
+    required this.height,
+    required this.frames,
+    required this.bytes,
+    this.videoMime,
+    this.videoEncoder,
+    this.audioMime,
+    this.audioEncoder,
+    this.sampleRate,
+    this.channels,
+  });
+
+  factory ExportInfo.fromMap(Map<Object?, Object?> m) {
+    int i(String k) => (m[k] as num?)?.toInt() ?? 0;
+    return ExportInfo(
+      elapsedMs: i('elapsedMs'),
+      durationMs: i('durationMs'),
+      width: i('width'),
+      height: i('height'),
+      frames: i('frames'),
+      bytes: i('bytes'),
+      videoMime: m['videoMime'] as String?,
+      videoEncoder: m['videoEncoder'] as String?,
+      audioMime: m['audioMime'] as String?,
+      audioEncoder: m['audioEncoder'] as String?,
+      sampleRate: (m['sampleRate'] as num?)?.toInt(),
+      channels: (m['channels'] as num?)?.toInt(),
+    );
+  }
+
+  final int elapsedMs, durationMs, width, height, frames, bytes;
+  final String? videoMime, videoEncoder, audioMime, audioEncoder;
+  final int? sampleRate, channels;
+
+  /// Media3 reports no encoder for a track it copied without re-encoding.
+  String get describe =>
+      '${(durationMs / 1000).toStringAsFixed(3)} s, ${videoMime ?? '?'} '
+      '${width}x$height, $frames frames, '
+      'video encoder ${videoEncoder ?? 'none (copied)'}, '
+      '${audioMime ?? 'no audio'}'
+      '${sampleRate != null && sampleRate! > 0 ? ' $sampleRate Hz' : ''}'
+      '${channels != null && channels! > 0 ? ' ${channels}ch' : ''}, '
+      '${(bytes / 1024).round()} KiB';
+}

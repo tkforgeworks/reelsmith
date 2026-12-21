@@ -73,3 +73,14 @@ kotlin {
 flutter {
     source = "../.."
 }
+
+// Media3 Transformer is the video engine (VideoEngine.kt). Keep it on the
+// same Media3 version as the video_player plugin's ExoPlayer: Media3 modules
+// must not be mixed across versions. Move both together.
+val media3Version = "1.9.2"
+
+dependencies {
+    implementation("androidx.media3:media3-transformer:$media3Version")
+    implementation("androidx.media3:media3-effect:$media3Version")
+    implementation("androidx.media3:media3-common:$media3Version")
+}

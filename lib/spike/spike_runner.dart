@@ -2,22 +2,20 @@ import 'dart:io';
 import 'dart:ui' as ui;
 
 import 'package:device_info_plus/device_info_plus.dart';
-import 'package:ffmpeg_kit_flutter_new_min/ffmpeg_kit.dart';
-import 'package:ffmpeg_kit_flutter_new_min/ffmpeg_kit_config.dart';
-import 'package:ffmpeg_kit_flutter_new_min/ffprobe_kit.dart';
-import 'package:ffmpeg_kit_flutter_new_min/return_code.dart';
 import 'package:flutter/painting.dart';
+import 'package:flutter/services.dart';
 import 'package:path_provider/path_provider.dart';
 
-import 'commands.dart';
+import '../video/video_engine.dart';
 
 /// Runs the REEL-3 checks on the phone and writes a plain-text report, so the
-/// results can be copied off the device without a debugger.
+/// results can be shared off the device without a debugger.
 class SpikeRunner {
-  SpikeRunner(this.onLine);
+  SpikeRunner(this.onLine, {this.engine = const VideoEngine()});
 
   /// Called with each report line as it is written.
   final void Function(String line) onLine;
+  final VideoEngine engine;
 
   final _lines = <String>[];
   String get report => _lines.join('\n');
@@ -31,9 +29,7 @@ class SpikeRunner {
   }
 
   /// Runs every check. [sources] are the user's own videos; when empty, three
-  /// synthetic clips of different sizes and frame rates are used. Either way
-  /// the hardware encoder variants are tried first on a synthetic clip, and
-  /// the first that works encodes the segments.
+  /// silent test clips of different sizes and frame rates are made first.
   Future<void> run({List<String> sources = const []}) async {
     final total = Stopwatch()..start();
     final dir = Directory(
@@ -43,229 +39,220 @@ class SpikeRunner {
     dir.createSync(recursive: true);
 
     final device = await DeviceInfoPlugin().androidInfo;
-    _log('# REEL-3 FFmpeg spike report');
+    final info = await engine.info();
+    _log('# REEL-3 video engine report (Media3 Transformer)');
     _log('Phone: ${device.manufacturer} ${device.model}');
     _log(
       'Android: ${device.version.release} (SDK ${device.version.sdkInt}), '
       'build ${device.display}',
     );
-    _log('FFmpegKit: ${await FFmpegKitConfig.getVersion()}');
-    _log('FFmpeg: ${await FFmpegKitConfig.getFFmpegVersion()}');
-    await _checkBuild();
+    _log('Media3: ${info.media3}');
+    _log('\n## H.264 encoders on this phone');
+    for (final e in info.h264Encoders) {
+      _log(
+        '${e.name}: ${switch (e.hardware) {
+          true => 'hardware',
+          false => 'software',
+          null => 'unknown',
+        }}, 1080x1920@30 ${e.portrait1080p30 ? 'supported' : 'NOT supported'}',
+      );
+    }
+    final hardwareNames = {
+      for (final e in info.h264Encoders)
+        if (e.hardware ?? false) e.name,
+    };
 
     final stamp = '${dir.path}/stamp.png';
     await File(stamp).writeAsBytes(await renderDateStamp('20 DEC 2026'));
     _log('Date stamp PNG: rendered with Flutter canvas');
 
-    _log('\n## Synthetic sources (software mpeg4, 4 s each)');
-    final synthetic = <String>[];
-    const variants = [
-      ('1920x1080', 30, 440),
-      ('1280x720', 24, 660),
-      ('1080x1920', 60, 880),
-    ];
-    for (final (i, (size, rate, tone)) in variants.indexed) {
-      if (i > 0 && sources.isNotEmpty) break; // only the matrix clip needed
-      final path = '${dir.path}/source$i.mp4';
-      final ok = await _ffmpeg(
-        'source $i ($size @ $rate fps)',
-        testSourceArgs(size: size, rate: rate, toneHz: tone, output: path),
-      );
-      if (ok) synthetic.add(path);
-    }
-    if (synthetic.isEmpty) {
-      _log('\nRESULT: FAIL, could not make a synthetic clip');
-      return;
-    }
-
-    _log('\n## Hardware encoder matrix (1 s of source 0 each)');
-    final working = <EncoderVariant>[];
-    for (final variant in hardwareVariants) {
-      final out = '${dir.path}/matrix-${hardwareVariants.indexOf(variant)}.mp4';
-      final ok = await _ffmpeg(
-        '${variant.id}: ${variant.describe}',
-        normaliseArgs(
-          source: synthetic.first,
-          startSeconds: 1.5,
-          stampPng: stamp,
-          sourceHasAudio: true,
-          variant: variant,
-          output: out,
-        ),
-        tailLines: 6,
-      );
-      if (ok) {
-        working.add(variant);
-        _log(
-          '  -> ${(await _probe(out)).describe}, '
-          '${(File(out).lengthSync() / 1024).round()} KiB',
+    var inputs = sources;
+    if (sources.isEmpty) {
+      _log('\n## Test clips (still image, no sound, 4 s each)');
+      inputs = [];
+      const clips = [(1920, 1080, 30), (1280, 720, 24), (1080, 1920, 60)];
+      for (final (i, (w, h, rate)) in clips.indexed) {
+        final image = '${dir.path}/card$i.png';
+        await File(image).writeAsBytes(await renderTestCard(w, h, i));
+        final path = '${dir.path}/source$i.mp4';
+        final made = await _step(
+          'clip $i (${w}x$h @ $rate fps)',
+          () => engine.imageToVideo(
+            image: image,
+            durationMs: 4000,
+            fps: rate,
+            output: path,
+          ),
         );
+        if (made != null) inputs.add(path);
       }
+      if (inputs.length != clips.length) {
+        _log('\nRESULT: FAIL, could not make the test clips');
+        return;
+      }
+    } else {
+      _log('\n## Sources: ${sources.length} picked videos');
     }
+
     _log(
-      'Working hardware variants: '
-      '${working.isEmpty ? 'none' : working.map((v) => v.id).join(', ')}',
+      '\n## Normalise: 1 s, ${VideoEngine.width}x${VideoEngine.height}, '
+      'max ${VideoEngine.fps} fps, stamp overlay, H.264 + AAC 48 kHz stereo',
     );
-    final chosen =
-        working.where((v) => v.isPortrait).firstOrNull ?? softwareFallback;
-    if (chosen == softwareFallback && working.isNotEmpty) {
-      _log(
-        'Note: only non-portrait variants worked; using mpeg4 for the '
-        'portrait segments.',
-      );
-    }
-
-    final inputs = sources.isEmpty ? synthetic : sources;
-    _log(
-      sources.isEmpty
-          ? '\n## Sources: ${inputs.length} synthetic clips'
-          : '\n## Sources: ${inputs.length} picked videos',
-    );
-
-    var segments = <String>[];
-    var used = chosen;
-    for (final attempt in {chosen, softwareFallback}) {
-      used = attempt;
-      _log('\n## Normalise with ${attempt.describe}');
-      segments = await _normaliseAll(inputs, stamp, dir, attempt);
-      if (segments.length == inputs.length) break;
-      _log('Not every clip encoded; retrying all with the next encoder.');
-    }
-    _log('Encoder used: ${used.describe}');
-    if (segments.length != inputs.length) {
-      _log('\nRESULT: FAIL, segments could not be encoded');
-      return;
-    }
-
-    _log('\n## Concat with stream copy');
-    final list = '${dir.path}/list.txt';
-    await File(list).writeAsString(concatList(segments));
-    final joined = '${dir.path}/joined.mp4';
-    final joinedOk = await _ffmpeg(
-      'concat ${segments.length} segments',
-      concatArgs(listFile: list, output: joined),
-    );
-    if (joinedOk) {
-      output = joined;
-      _log('  -> ${(await _probe(joined)).describe}');
-    }
-
-    _log('\nTotal: ${total.elapsedMilliseconds} ms');
-    _log(
-      'RESULT: ${joinedOk ? 'PASS' : 'FAIL'}'
-      '${used.isHardware ? '' : ' (software mpeg4 only)'}',
-    );
-  }
-
-  /// Normalises every input with [variant]; stops at the first failure.
-  Future<List<String>> _normaliseAll(
-    List<String> inputs,
-    String stamp,
-    Directory dir,
-    EncoderVariant variant,
-  ) async {
     final segments = <String>[];
+    final encoders = <String>{};
+    final problems = <String>[];
+    var segmentFrames = 0;
     for (final (i, source) in inputs.indexed) {
-      final probe = await _probe(source);
+      final probe = await engine.probe(source);
       _log('Source $i: ${probe.describe}');
       final segment = '${dir.path}/segment$i.mp4';
-      final ok = await _ffmpeg(
+      final result = await _step(
         'segment $i',
-        normaliseArgs(
+        () => engine.normalise(
           source: source,
-          startSeconds: middleSecond(probe.duration),
+          startMs: middleSecondMs(probe.durationMs),
           stampPng: stamp,
-          sourceHasAudio: probe.hasAudio,
-          variant: variant,
           output: segment,
         ),
       );
-      if (!ok) return segments;
+      if (result == null) continue;
       segments.add(segment);
-      _log('  -> ${(await _probe(segment)).describe}');
+      segmentFrames += result.frames;
+      problems.addAll(segmentProblems(i, result));
+      if (result.videoEncoder != null) encoders.add(result.videoEncoder!);
     }
-    return segments;
+    if (segments.length != inputs.length) {
+      _log(
+        '\nRESULT: FAIL, ${inputs.length - segments.length} segment(s) failed',
+      );
+      return;
+    }
+
+    _log('\n## Join');
+    final joined = '${dir.path}/joined.mp4';
+    var ok = await _step(
+      'concat ${segments.length} segments, copied (no re-encode)',
+      () => engine.concat(segments: segments, output: joined),
+    );
+    var copied = ok != null;
+    if (!copied) {
+      ok = await _step(
+        'concat ${segments.length} segments, re-encoded',
+        () =>
+            engine.concat(segments: segments, output: joined, transmux: false),
+      );
+    }
+    if (ok != null) {
+      output = joined;
+      _log('  probe: ${(await engine.probe(joined)).describe}');
+      problems.addAll(joinProblems(ok, segments.length, segmentFrames));
+    }
+
+    final hardware =
+        encoders.isNotEmpty && encoders.every(hardwareNames.contains);
+    _log('\nSegment encoder(s): ${encoders.join(', ')}');
+    _log('Total: ${total.elapsedMilliseconds} ms');
+    for (final p in problems) {
+      _log('CHECK FAILED: $p');
+    }
+    final pass = ok != null && problems.isEmpty;
+    _log(
+      'RESULT: ${pass ? 'PASS' : 'FAIL'}'
+      '${ok == null
+          ? ''
+          : hardware
+          ? ', hardware H.264'
+          : ', NOT hardware H.264'}'
+      '${ok != null && !copied ? ', join had to re-encode' : ''}',
+    );
   }
 
-  /// Checks the build has the pieces the app needs and nothing GPL.
-  Future<void> _checkBuild() async {
-    final encoders = await _capture(['-hide_banner', '-encoders']);
-    final filters = await _capture(['-hide_banner', '-filters']);
-    final conf = await _capture(['-hide_banner', '-buildconf']);
-    bool has(String text, String word) => RegExp('\\s$word\\s').hasMatch(text);
-    _log('\n## Build');
-    _log(
-      'h264_mediacodec encoder: ${has(encoders, 'h264_mediacodec') ? 'yes' : 'NO'}',
-    );
-    _log('aac encoder: ${has(encoders, 'aac') ? 'yes' : 'NO'}');
-    _log('mpeg4 encoder (fallback): ${has(encoders, 'mpeg4') ? 'yes' : 'NO'}');
-    _log('overlay filter: ${has(filters, 'overlay') ? 'yes' : 'NO'}');
-    _log(
-      '--enable-gpl: ${conf.contains('--enable-gpl') ? 'PRESENT (not allowed)' : 'absent'}',
-    );
-    _log(
-      '--enable-mediacodec: ${conf.contains('--enable-mediacodec') ? 'yes' : 'no'}',
-    );
-  }
-
-  Future<String> _capture(List<String> args) async {
-    final session = await FFmpegKit.executeWithArguments(args);
-    return await session.getOutput() ?? '';
-  }
-
-  /// Runs one FFmpeg command, logs its time, and on failure the tail of its
-  /// log so the cause can be read off the report.
-  Future<bool> _ffmpeg(
+  /// Runs one engine call, logs its time and result, or its error with every
+  /// cause so the report shows the root of a failure.
+  Future<ExportInfo?> _step(
     String label,
-    List<String> args, {
-    int tailLines = 12,
-  }) async {
+    Future<ExportInfo> Function() action,
+  ) async {
     final clock = Stopwatch()..start();
-    final session = await FFmpegKit.executeWithArguments(args);
-    final ok = ReturnCode.isSuccess(await session.getReturnCode());
-    _log('$label: ${ok ? 'ok' : 'FAILED'} in ${clock.elapsedMilliseconds} ms');
-    if (!ok) {
-      final log = (await session.getOutput() ?? '').trim().split('\n');
-      final tail = log.length > tailLines
-          ? log.sublist(log.length - tailLines)
-          : log;
-      _log('  ffmpeg ${args.join(' ')}');
-      for (final line in tail) {
+    try {
+      final r = await action();
+      _log('$label: ok in ${r.elapsedMs} ms');
+      _log('  -> ${r.describe}');
+      return r;
+    } on PlatformException catch (e) {
+      _log('$label: FAILED in ${clock.elapsedMilliseconds} ms (${e.code})');
+      for (final line in '${e.message}'.split('\n')) {
         _log('  | $line');
       }
+      return null;
     }
-    return ok;
-  }
-
-  Future<_Probe> _probe(String path) async {
-    final session = await FFprobeKit.getMediaInformation(path);
-    final info = session.getMediaInformation();
-    final streams = info?.getStreams() ?? [];
-    final video = streams.where((s) => s.getType() == 'video').firstOrNull;
-    final audio = streams.where((s) => s.getType() == 'audio').firstOrNull;
-    return _Probe(
-      duration: double.tryParse(info?.getDuration() ?? '') ?? 0,
-      video: video == null
-          ? 'no video'
-          : '${video.getCodec()} ${video.getWidth()}x${video.getHeight()} '
-                '${video.getStringProperty('avg_frame_rate')}',
-      audio: audio?.getCodec(),
-    );
   }
 }
 
-class _Probe {
-  const _Probe({required this.duration, required this.video, this.audio});
-  final double duration;
-  final String video;
-  final String? audio;
-  bool get hasAudio => audio != null;
-  String get describe =>
-      '${duration.toStringAsFixed(3)} s, $video, audio ${audio ?? 'none'}';
+/// What's wrong with segment [i], if anything: every segment must be one
+/// second of 1080x1920 H.264 with 48 kHz stereo AAC, so they join cleanly.
+List<String> segmentProblems(int i, ExportInfo r) => [
+  if (r.width != VideoEngine.width || r.height != VideoEngine.height)
+    'segment $i is ${r.width}x${r.height}',
+  if ((r.durationMs - 1000).abs() > 100) 'segment $i lasts ${r.durationMs} ms',
+  if (r.videoMime != 'video/avc') 'segment $i video is ${r.videoMime}',
+  if (r.audioMime != 'audio/mp4a-latm') 'segment $i audio is ${r.audioMime}',
+  if (r.sampleRate != 48000 || r.channels != 2)
+    'segment $i audio is ${r.sampleRate} Hz ${r.channels}ch',
+];
+
+/// What's wrong with the joined video: it must last one second per segment
+/// and keep every segment's frames.
+List<String> joinProblems(ExportInfo r, int segments, int segmentFrames) => [
+  if ((r.durationMs - segments * 1000).abs() > 100 * segments)
+    'joined video lasts ${r.durationMs} ms, expected ${segments * 1000}',
+  if (r.frames != segmentFrames)
+    'joined video has ${r.frames} frames, segments had $segmentFrames',
+  if (r.width != VideoEngine.width || r.height != VideoEngine.height)
+    'joined video is ${r.width}x${r.height}',
+];
+
+/// A test card for the synthetic clips: a coloured frame with corner marks
+/// and a label, so cropping and orientation are visible in the joined video.
+Future<List<int>> renderTestCard(int w, int h, int index) async {
+  const colours = [Color(0xFF1E6A72), Color(0xFF8A3B12), Color(0xFF3B3F8A)];
+  final recorder = ui.PictureRecorder();
+  final canvas = Canvas(recorder);
+  final size = Size(w.toDouble(), h.toDouble());
+  canvas.drawRect(Offset.zero & size, Paint()..color = colours[index % 3]);
+  final mark = Paint()..color = const Color(0xFFFFFFFF);
+  final m = size.shortestSide / 12;
+  for (final c in [
+    Offset.zero,
+    Offset(size.width - m, 0),
+    Offset(0, size.height - m),
+    Offset(size.width - m, size.height - m),
+  ]) {
+    canvas.drawRect(c & Size(m, m), mark);
+  }
+  final painter = TextPainter(
+    text: TextSpan(
+      text: 'CLIP $index\n${w}x$h',
+      style: TextStyle(
+        color: const Color(0xFFFFFFFF),
+        fontSize: size.shortestSide / 8,
+        fontWeight: FontWeight.w700,
+      ),
+    ),
+    textAlign: TextAlign.center,
+    textDirection: TextDirection.ltr,
+  )..layout();
+  painter.paint(
+    canvas,
+    Offset((w - painter.width) / 2, (h - painter.height) / 2),
+  );
+  final image = await recorder.endRecording().toImage(w, h);
+  final bytes = await image.toByteData(format: ui.ImageByteFormat.png);
+  return bytes!.buffer.asUint8List();
 }
 
 /// Draws the date stamp as a PNG with Flutter's own text rendering, so the
-/// FFmpeg build needs no drawtext or font support.
+/// video engine needs no text rendering of its own.
 Future<List<int>> renderDateStamp(String text) async {
   final painter = TextPainter(
     text: TextSpan(

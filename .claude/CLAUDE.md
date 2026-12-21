@@ -74,10 +74,15 @@ Flutter 3.47.5 / Dart 3.13.4. Package `reelsmith`, application id
 
 - Android only for `0.1.0`; `ios/` is kept but not built.
 - The application id is permanent: a build has been uploaded to Google Play.
+- Video work (trim, crop, date stamp, join) uses Media3 Transformer through
+  the app's own channel (`VideoEngine.kt` / `lib/video/video_engine.dart`),
+  not FFmpeg: FFmpeg's hardware H.264 encoder failed on the test phone (see
+  `docs/video-engine-spike.md`). Keep `media3Version` equal to the Media3
+  version the `video_player` plugin uses.
 
 ## Current status
 
-- `v0.1.0/main` is open. The app opens into a temporary FFmpeg test screen
+- `v0.1.0/main` is open. The app opens into a temporary video-engine test screen
   (`lib/spike/`, REEL-3); REEL-6 replaces it with the real home screen.
 - The upload keystore exists (kept in the password manager) and its three repo
   secrets are set. `v0.1.0-rc.1` is the first signed prerelease, and its AAB
