@@ -6,7 +6,7 @@ void main() {
   runApp(const ReelsmithApp());
 }
 
-/// Temporary shell for 0.1.0-rc.2: it opens straight into the REEL-3 FFmpeg
+/// Temporary shell for 0.1.0: it opens straight into the REEL-3 video engine
 /// check. The designed screens and the forge_ui theme arrive with REEL-6.
 class ReelsmithApp extends StatelessWidget {
   const ReelsmithApp({super.key});

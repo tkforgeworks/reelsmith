@@ -8,8 +8,8 @@ import 'package:video_player/video_player.dart';
 import '../share/share_sheet.dart';
 import 'spike_runner.dart';
 
-/// REEL-3 test screen: runs the FFmpeg checks on the phone, shows the report
-/// with a copy button, and plays the joined video. Temporary, replaced by the
+/// REEL-3 test screen: runs the video engine checks on the phone, shows the report
+/// with share and copy buttons, and plays the joined video. Temporary, replaced by the
 /// real home screen in REEL-6.
 class SpikeScreen extends StatefulWidget {
   const SpikeScreen({super.key});
@@ -86,7 +86,7 @@ class _SpikeScreenState extends State<SpikeScreen> {
     final player = _player;
     return Scaffold(
       appBar: AppBar(
-        title: const Text('FFmpeg check'),
+        title: const Text('Video engine check'),
         actions: [
           IconButton(
             tooltip: 'Share report',
