@@ -110,10 +110,23 @@ class FakeMaker implements ClipMaker {
   }
 }
 
+/// Knows only which days have a clip.
+class FakeStore implements ClipStore {
+  final days = <String, Clip>{};
+
+  @override
+  Future<Clip?> forDay(DateTime day, ClipShape shape) async =>
+      days[dayKey(day)];
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
 void main() {
   late FakeCamera camera;
   late FakeEngine engine;
   late FakeMaker maker;
+  late FakeStore store;
   late FakeVideoPlatform player;
   late List<String?> gallery;
 
@@ -125,6 +138,7 @@ void main() {
     camera = FakeCamera();
     engine = FakeEngine()..takenAt = DateTime(2026, 12, 17, 9, 30);
     maker = FakeMaker();
+    store = FakeStore();
     VideoPlayerPlatform.instance = player = FakeVideoPlatform()
       ..duration = const Duration(seconds: 40);
     gallery = ['picked.mp4'];
@@ -138,6 +152,7 @@ void main() {
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
     final capture = Capture(
+      store: store,
       maker: maker,
       engine: engine,
       temp: Directory('cache'),
@@ -349,6 +364,83 @@ void main() {
     await tap(tester, save);
     expect(maker.made, hasLength(1));
     expect(find.text('Pick the second'), findsNothing);
+  });
+
+  testWidgets('a video from another day can only go on its own day', (
+    tester,
+  ) async {
+    engine.takenAt = DateTime(2026, 12, 16, 23, 59);
+    await open(tester);
+    await tap(tester, find.text('import'));
+    expect(find.text('This video is from another day'), findsOneWidget);
+    expect(
+      find.textContaining('can’t be used for Thursday 17 December'),
+      findsOneWidget,
+    );
+    expect(find.text('Wednesday 16 December'), findsOneWidget);
+    expect(find.textContaining('has no clip yet'), findsOneWidget);
+
+    await tap(tester, find.text('Add it to that day'));
+    expect(find.text('16 DEC 2026'), findsOneWidget);
+    await tap(tester, save);
+    expect(maker.made.single.day, '2026-12-16');
+  });
+
+  testWidgets('from the camera, it asks before replacing the clip of its day', (
+    tester,
+  ) async {
+    store.days['2026-12-17'] = const Clip(
+      day: '2026-12-17',
+      shape: ClipShape.portrait,
+      fileName: 'old.mp4',
+      source: ClipSource.camera,
+      createdAt: '',
+      updatedAt: '',
+    );
+    await open(tester);
+    await tap(tester, find.text('film'));
+    await tap(tester, find.byTooltip('Import from gallery'));
+    expect(find.textContaining('already has a clip'), findsOneWidget);
+
+    await tester.tapAt(const Offset(200, 40));
+    await tester.pumpAndSettle();
+    expect(find.text('live picture'), findsOneWidget);
+    expect(maker.made, isEmpty);
+  });
+
+  testWidgets('a video without a date gives a warning but can be used', (
+    tester,
+  ) async {
+    engine.takenAt = null;
+    await open(tester);
+    await tap(tester, find.text('import'));
+    expect(find.text('When was this video taken?'), findsOneWidget);
+
+    await tap(tester, find.text('Use it anyway'));
+    await tap(tester, save);
+    expect(maker.made.single.day, '2026-12-17');
+  });
+
+  testWidgets('a video dated in the future can only be swapped', (
+    tester,
+  ) async {
+    gallery = ['future.mp4', null];
+    engine.takenAt = DateTime(2027, 1, 1, 8);
+    await open(tester);
+    await tap(tester, find.text('import'));
+    expect(find.text('Friday 1 January 2027'), findsOneWidget);
+    expect(find.byType(FilledButton), findsNothing);
+
+    await tap(tester, find.text('Choose another video'));
+    expect(gallery, isEmpty);
+    expect(maker.made, isEmpty);
+  });
+
+  testWidgets('filming today never asks for a date', (tester) async {
+    engine.takenAt = null;
+    await open(tester);
+    await film(tester);
+    expect(find.text('Pick the second'), findsOneWidget);
   });
 
   testWidgets('a video under a second is turned down', (tester) async {

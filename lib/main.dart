@@ -30,6 +30,7 @@ Future<void> main() async {
   );
   final temp = await getTemporaryDirectory();
   final capture = Capture(
+    store: store,
     maker: ClipMaker(store: store, engine: engine, temp: temp),
     engine: engine,
     temp: temp,

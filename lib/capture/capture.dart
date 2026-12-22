@@ -4,17 +4,22 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 
+import '../app/dates.dart';
 import '../clips/clip_database.dart' show ClipShape, ClipSource;
 import '../clips/clip_maker.dart';
+import '../clips/clip_store.dart';
 import '../video/video_engine.dart';
 import 'camera_screen.dart';
 import 'film_camera.dart';
+import 'import_rule.dart';
+import 'import_sheet.dart';
 import 'pick_second_screen.dart';
 
 /// Gets a day its clip: from the camera or the gallery, through picking the
 /// second, to a saved clip.
 class Capture {
   const Capture({
+    required this._store,
     required this._maker,
     required this._engine,
     required this._temp,
@@ -23,6 +28,7 @@ class Capture {
     this._now = DateTime.now,
   });
 
+  final ClipStore _store;
   final ClipMaker _maker;
   final VideoEngine _engine;
 
@@ -57,7 +63,7 @@ class Capture {
     );
   }
 
-  /// Fills [day] with a video from the gallery.
+  /// Fills [day] with a video from the gallery that was taken that day.
   Future<void> import(
     BuildContext context, {
     required DateTime day,
@@ -107,11 +113,35 @@ class Capture {
         _say(navigator, 'That video is shorter than one second.');
         return false;
       }
+      final takenAt = picked.takenAt;
+      final verdict = judgeImport(
+        day: day,
+        takenAt: takenAt,
+        today: dateOnly(_now()),
+      );
+      var target = day;
+      if (verdict != ImportVerdict.matches) {
+        if (verdict == ImportVerdict.otherDay) target = dateOnly(takenAt!);
+        final replaces = await _store.forDay(target, shape) != null;
+        if (!navigator.mounted) return false;
+        final answer = await showImportSheet(
+          navigator.context,
+          verdict: verdict,
+          day: day,
+          takenAt: takenAt,
+          today: dateOnly(_now()),
+          replaces: replaces,
+        );
+        if (!navigator.mounted || answer == null) return false;
+        if (answer == ImportAnswer.chooseAnother) {
+          return await _import(navigator, day, shape);
+        }
+      }
       return await _pickSecond(
         navigator,
         video: video!,
         probe: picked,
-        day: day,
+        day: target,
         shape: shape,
         source: ClipSource.gallery,
       );

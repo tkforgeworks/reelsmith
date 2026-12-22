@@ -85,6 +85,13 @@ Flutter 3.47.5 / Dart 3.13.4. Package `reelsmith`, application id
   in the app's own folder, and a copy in the "Reelsmith" gallery album through
   the app's own MediaStore channel (`Gallery.kt`). Replacing or deleting a day
   removes its gallery copy too. A failed gallery copy never fails a save.
+- Getting a clip (`lib/capture/`): `Capture` runs the whole flow, from the
+  camera (`FilmCamera`, a thin wrapper around the `camera` package) or the
+  system video picker, through `PickSecondScreen`, to `ClipMaker`. The camera
+  is let go whenever another screen or app covers it.
+- An imported video with a date only fills the day it was taken, in the
+  phone's local time (`import_rule.dart`). Without a date the user is warned
+  and decides. Filming today never asks.
 - `ClipMaker` turns any video into a stamped one-second clip and saves it.
 - No state-management package: screens get what they need through their
   constructor, wired in `main.dart`, and the home screen listens to
@@ -97,10 +104,10 @@ Flutter 3.47.5 / Dart 3.13.4. Package `reelsmith`, application id
 ## Current status
 
 - `v0.1.0/main` is open. The app opens on the calendar home (`lib/home/`,
-  REEL-6). Until REEL-5, filming uses the phone's own camera app, imports use
-  the system picker, and the kept second is the middle one.
-- Only portrait clips are made so far; the shape choice comes with REEL-9 and
-  the video engine still needs landscape (REEL-5).
+  REEL-6). Filming, importing and picking the second work in the app
+  (`lib/capture/`, REEL-5 and REEL-37).
+- The video engine makes portrait and landscape clips, but the app only asks
+  for portrait: the shape choice comes with REEL-9.
 - The home menu has "Phone checks" (`lib/spike/`: video engine and clip
   storage) in release candidates and debug builds only. Make a video, Settings
   and About join the menu with REEL-8 and REEL-9.
