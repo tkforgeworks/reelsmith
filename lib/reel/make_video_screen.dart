@@ -44,7 +44,9 @@ class _MakeVideoScreenState extends State<MakeVideoScreen> {
   var _step = _Step.choosing;
   var _choice = ReelChoice.all;
   late ReelPlan _plan = _planFor(_choice);
-  double _progress = 0;
+
+  /// Null until the phone has said how far it is.
+  double? _progress;
   Reel? _reel;
   String? _error;
 
@@ -74,7 +76,7 @@ class _MakeVideoScreenState extends State<MakeVideoScreen> {
   Future<void> _make() async {
     setState(() {
       _step = _Step.making;
-      _progress = 0;
+      _progress = null;
       _error = null;
     });
     Reel? reel;
@@ -325,7 +327,7 @@ class _MakeVideoScreenState extends State<MakeVideoScreen> {
                 _Step.cancelling => const ReelProgress(label: 'Cancelling'),
                 _ => ReelProgress(
                   label:
-                      'Day ${min(count, (_progress * count).floor() + 1)} '
+                      'Day ${min(count, ((_progress ?? 0) * count).floor() + 1)} '
                       'of $count',
                   value: _progress,
                 ),

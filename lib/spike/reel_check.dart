@@ -56,9 +56,11 @@ class ReelCheck {
     }
 
     String mb(int bytes) => '${(bytes / (1024 * 1024)).round()} MB';
-    log('Joining $_count clips');
     log('Memory before: ${mb(ProcessInfo.currentRss)}');
     final output = '${folder.path}/joined.mp4';
+    await _checkCancel(segments, output, checks);
+
+    log('\n## Join $_count clips');
     final progress = <double>[];
     final joined = await const ReelJoiner(_engine).join(
       segments: segments,
@@ -90,6 +92,30 @@ class ReelCheck {
       probe,
       ClipShape.portrait,
     ).forEach(checks.warn);
+  }
+
+  /// Stops a join on its way. The join after it shows that the engine is free
+  /// again.
+  Future<void> _checkCancel(
+    List<String> segments,
+    String output,
+    Checks checks,
+  ) async {
+    checks.log('\n## Cancel a join');
+    var cancelled = false;
+    final result = const ReelJoiner(_engine)
+        .join(segments: segments, output: output, isCancelled: () => cancelled)
+        .then((_) => 'it finished')
+        .onError<ReelCancelled>((_, _) => 'cancelled');
+    await Future<void>.delayed(const Duration(milliseconds: 300));
+    final started = await File(output).exists();
+    cancelled = true;
+    await _engine.cancel();
+    checks.log('Unfinished file before cancelling: ${started ? 'yes' : 'no'}');
+    final outcome = await result;
+    checks
+      ..that('the join says so: $outcome', outcome == 'cancelled')
+      ..that('unfinished file is gone', !await File(output).exists());
   }
 
   /// The clips on the calendar, which are only read.

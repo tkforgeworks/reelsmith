@@ -120,6 +120,14 @@ void main() {
     await tester.pumpAndSettle();
   }
 
+  /// Starts a video. Its bar moves until there is progress to show, so this
+  /// can't wait for it to settle.
+  Future<void> make(WidgetTester tester, String label) async {
+    await tester.tap(find.text(label));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+  }
+
   testWidgets('makes a video of the chosen days', (tester) async {
     await open(tester);
     expect(find.text('3 days, about 3 seconds of video'), findsOneWidget);
@@ -131,7 +139,7 @@ void main() {
     await tap(tester, 'This month');
     expect(find.text('2 days, about 2 seconds of video'), findsOneWidget);
 
-    await tap(tester, 'Make a 2-second video');
+    await make(tester, 'Make a 2-second video');
     expect(maker.asked, ['2026-12-17', '2026-12-19']);
   });
 
@@ -139,7 +147,7 @@ void main() {
     tester,
   ) async {
     await open(tester);
-    await tap(tester, 'Make a 3-second video');
+    await make(tester, 'Make a 3-second video');
     expect(find.text('DAY 1 OF 3'), findsOneWidget);
 
     maker.onProgress(0.7);
@@ -169,7 +177,7 @@ void main() {
     tester,
   ) async {
     await open(tester);
-    await tap(tester, 'Make a 3-second video');
+    await make(tester, 'Make a 3-second video');
     maker.finish(seconds: 2, missing: 1, inGallery: false);
     await tester.pumpAndSettle();
 
@@ -181,12 +189,12 @@ void main() {
     tester,
   ) async {
     await open(tester);
-    await tap(tester, 'Make a 3-second video');
+    await make(tester, 'Make a 3-second video');
     await tap(tester, 'Cancel');
     expect(maker.cancels, 1);
     expect(find.text('Make a 3-second video'), findsOneWidget);
 
-    await tap(tester, 'Make a 3-second video');
+    await make(tester, 'Make a 3-second video');
     await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();
     expect(maker.cancels, 2);
@@ -195,12 +203,12 @@ void main() {
 
   testWidgets('a failure is shown and can be tried again', (tester) async {
     await open(tester);
-    await tap(tester, 'Make a 3-second video');
+    await make(tester, 'Make a 3-second video');
     maker.fail(Exception('no space'));
     await tester.pumpAndSettle();
 
     expect(find.textContaining('no space'), findsOneWidget);
-    await tap(tester, 'Make a 3-second video');
+    await make(tester, 'Make a 3-second video');
     expect(find.text('DAY 1 OF 3'), findsOneWidget);
     maker.finish();
     await tester.pumpAndSettle();
@@ -234,7 +242,7 @@ void main() {
 
     await tap(tester, 'Done');
     expect(find.text('1 day, about 1 second of video'), findsOneWidget);
-    await tap(tester, 'Make a 1-second video');
+    await make(tester, 'Make a 1-second video');
     expect(maker.asked, ['2026-12-17']);
     maker.finish(seconds: 1);
     await tester.pumpAndSettle();
@@ -263,7 +271,7 @@ void main() {
     await tap(tester, 'Custom');
     await tester.tap(find.byTooltip('Close'));
     await tester.pumpAndSettle();
-    await tap(tester, 'Make a 3-second video');
+    await make(tester, 'Make a 3-second video');
     maker.finish();
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);

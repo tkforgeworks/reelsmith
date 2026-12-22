@@ -320,6 +320,8 @@ class VideoEngine(private val context: Context, messenger: BinaryMessenger) :
             )
             .addListener(object : Transformer.Listener {
                 override fun onCompleted(composition: Composition, exportResult: ExportResult) {
+                    // A cancelled export has had its answer.
+                    if (running?.result !== result) return
                     running = null
                     result.success(describe(exportResult, SystemClock.elapsedRealtime() - started))
                 }
@@ -329,6 +331,7 @@ class VideoEngine(private val context: Context, messenger: BinaryMessenger) :
                     exportResult: ExportResult,
                     exportException: ExportException,
                 ) {
+                    if (running?.result !== result) return
                     running = null
                     result.error(
                         exportException.errorCodeName,
