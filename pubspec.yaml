@@ -35,6 +35,8 @@ dev_dependencies:
   flutter_lints: ^6.0.0
   drift_dev: ^2.36.0
   build_runner: ^2.17.2
+  # Lets tests stand in for the phone's video player.
+  video_player_platform_interface: ^6.9.0
 
 flutter:
   uses-material-design: true

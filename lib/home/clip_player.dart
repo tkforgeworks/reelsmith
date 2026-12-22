@@ -3,9 +3,10 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:forge_ui/forge_ui.dart';
+import 'package:heroicons/heroicons.dart';
 import 'package:video_player/video_player.dart';
 
-/// Plays a clip in a loop, with its sound. Shows the thumbnail until the
+/// Plays a clip in a loop, muted until it's tapped. Shows the thumbnail until the
 /// video is ready. Give it a key per file: it doesn't switch files itself.
 class ClipPlayer extends StatefulWidget {
   const ClipPlayer({super.key, required this.video, this.thumbnail});
@@ -18,7 +19,12 @@ class ClipPlayer extends StatefulWidget {
 }
 
 class _ClipPlayerState extends State<ClipPlayer> {
-  late final _player = VideoPlayerController.file(widget.video);
+  late final _player = VideoPlayerController.file(
+    widget.video,
+    // Otherwise even a muted clip pauses the user's music.
+    videoPlayerOptions: VideoPlayerOptions(mixWithOthers: true),
+  );
+  bool _muted = true;
   bool _ready = false;
   bool _failed = false;
 
@@ -32,12 +38,18 @@ class _ClipPlayerState extends State<ClipPlayer> {
     try {
       await _player.initialize();
       await _player.setLooping(true);
+      await _player.setVolume(0);
       if (!mounted) return;
       setState(() => _ready = true);
       await _player.play();
     } catch (_) {
       if (mounted) setState(() => _failed = true);
     }
+  }
+
+  void _toggleSound() {
+    setState(() => _muted = !_muted);
+    unawaited(_player.setVolume(_muted ? 0 : 1));
   }
 
   @override
@@ -62,7 +74,34 @@ class _ClipPlayerState extends State<ClipPlayer> {
                 fit: BoxFit.cover,
                 errorBuilder: (_, _, _) => const SizedBox.shrink(),
               ),
-            if (_ready) VideoPlayer(_player),
+            if (_ready) ...[
+              VideoPlayer(_player),
+              Semantics(
+                button: true,
+                label: _muted ? 'Turn sound on' : 'Turn sound off',
+                onTap: _toggleSound,
+                excludeSemantics: true,
+                child: GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: _toggleSound,
+                ),
+              ),
+              Positioned(
+                left: 8,
+                bottom: 8,
+                child: IgnorePointer(
+                  child: CircleAvatar(
+                    radius: 16,
+                    backgroundColor: context.colors.onSurface,
+                    child: HeroIcon(
+                      _muted ? HeroIcons.speakerXMark : HeroIcons.speakerWave,
+                      size: 18,
+                      color: context.colors.surface,
+                    ),
+                  ),
+                ),
+              ),
+            ],
             Positioned(
               left: 8,
               top: 8,
