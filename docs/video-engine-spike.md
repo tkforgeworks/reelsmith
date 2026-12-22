@@ -104,9 +104,26 @@ the rotate flag into account. rc.6 fixes the check, caps 60 fps clips with
 `FrameDropEffect`, and stamps each segment with its own date so the
 per-segment overlay is visible.
 
-### rc.6
+### rc.6: PASS
 
-To be filled in from the shared reports.
+Both runs end in `RESULT: PASS, hardware H.264`, all on
+`c2.google.avc.encoder`.
+
+| | Test clips | My videos |
+|---|---|---|
+| Sources | the same 3 test cards | 2× 1080p HEVC, 1024×576 H.264 (portrait), two ~200×112 H.264 at 10 and 15 fps without sound |
+| Per segment | 621–726 ms | 618–827 ms |
+| 60 fps clip | dropped to 30 frames | none picked |
+| Join (copied) | 168 ms, 3.01 s, 82 frames (all kept) | 294 ms, 5.10 s, 110 frames (all kept) |
+| Total run | 4.6 s | 4.7 s |
+
+`FrameDropEffect` keeps one frame fewer than the source rate in a one-second
+clip (29 from 30, 23 from 24, 9 from 10), because the trimmed second ends
+just before the last frame. It isn't visible, so it's left as is.
+
+**Conclusion:** Media3 Transformer does everything the app needs on the test
+phone, with the hardware encoder, in under a second per day. A 30-day video
+should take seconds to join.
 
 ## Why not FFmpeg
 
