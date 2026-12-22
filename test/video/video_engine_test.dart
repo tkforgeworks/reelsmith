@@ -128,4 +128,17 @@ void main() {
     expect(middleSecondMs(1733), 366);
     expect(middleSecondMs(800), 0);
   });
+
+  test('a video says when it was taken, unless its clock was never set', () {
+    DateTime? takenAt(String? date) =>
+        VideoProbe.fromMap({'durationMs': 1000, 'date': date}).takenAt;
+
+    expect(
+      takenAt('20261221T214500.000Z'),
+      DateTime.utc(2026, 12, 21, 21, 45).toLocal(),
+    );
+    expect(takenAt('19040101T000000.000Z'), isNull);
+    expect(takenAt('nonsense'), isNull);
+    expect(takenAt(null), isNull);
+  });
 }

@@ -85,15 +85,25 @@ Flutter 3.47.5 / Dart 3.13.4. Package `reelsmith`, application id
   in the app's own folder, and a copy in the "Reelsmith" gallery album through
   the app's own MediaStore channel (`Gallery.kt`). Replacing or deleting a day
   removes its gallery copy too. A failed gallery copy never fails a save.
+- `ClipMaker` turns any video into a stamped one-second clip and saves it.
+- No state-management package: screens get what they need through their
+  constructor, wired in `main.dart`, and the home screen listens to
+  `ClipStore.watchAll`.
+- The theme is `lib/app/theme.dart`; colours come from it, never literals.
 - `minSdk` is 29 (Android 10), so the gallery needs no storage permission.
 - Every change to a Drift table needs a schema version bump and an upgrade
   step.
 
 ## Current status
 
-- `v0.1.0/main` is open. The app opens into a temporary test screen for the
-  video engine and clip storage (`lib/spike/`, REEL-3 and REEL-4); REEL-6
-  replaces it with the real home screen.
+- `v0.1.0/main` is open. The app opens on the calendar home (`lib/home/`,
+  REEL-6). Until REEL-5, filming uses the phone's own camera app, imports use
+  the system picker, and the kept second is the middle one.
+- Only portrait clips are made so far; the shape choice comes with REEL-9 and
+  the video engine still needs landscape (REEL-5).
+- The home menu has "Phone checks" (`lib/spike/`: video engine and clip
+  storage) in release candidates and debug builds only. Make a video, Settings
+  and About join the menu with REEL-8 and REEL-9.
 - The upload keystore exists (kept in the password manager) and its three repo
   secrets are set. `v0.1.0-rc.1` is the first signed prerelease, and its AAB
   has been uploaded to Google Play by hand.

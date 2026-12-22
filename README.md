@@ -4,7 +4,7 @@ A simple one-second-a-day video app: keep one short clip per day and compile the
 
 ## Status
 
-Pre-release. `0.1.0` is being set up: the repo holds the stock Flutter starter app, CI and the release pipeline. There is nothing to install yet.
+Pre-release. `0.1.0` is being built: the calendar home works, and the in-app camera, choosing the second, settings and making a video are still to come.
 
 ## Development
 

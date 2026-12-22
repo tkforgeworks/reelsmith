@@ -43,7 +43,7 @@ class ClipStore {
     required DateTime day,
     required ClipShape shape,
     required ClipSource source,
-    required DateTime filmedAt,
+    DateTime? filmedAt,
   }) => _inTurn(() async {
     final now = _now().toUtc();
     final base = '${dayKey(day)}-${shape.name}-${now.microsecondsSinceEpoch}';
@@ -78,7 +78,7 @@ class ClipStore {
         fileName: name,
         thumbnailName: thumbnail == null ? null : '$base.jpg',
         source: source,
-        filmedAt: filmedAt.toLocal().toIso8601String(),
+        filmedAt: filmedAt?.toLocal().toIso8601String(),
         galleryUri: galleryUri,
         createdAt: old?.createdAt ?? now.toIso8601String(),
         updatedAt: now.toIso8601String(),
@@ -122,6 +122,12 @@ class ClipStore {
             )
             ..orderBy([(c) => OrderingTerm(expression: c.day)]))
           .get();
+
+  /// Every clip of [shape] by [Clip.day], sent again after each change.
+  Stream<Map<String, Clip>> watchAll(ClipShape shape) =>
+      (_db.select(_db.clips)..where((c) => c.shape.equalsValue(shape)))
+          .watch()
+          .map((clips) => {for (final c in clips) c.day: c});
 
   Future<List<String>> _deleteFilesOf(Clip clip) async {
     final uri = clip.galleryUri;

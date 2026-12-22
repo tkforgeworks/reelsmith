@@ -121,6 +121,7 @@ class VideoEngine(private val context: Context, messenger: BinaryMessenger) :
                 "frameRate" to if (frames != null && durationMs > 0) frames * 1000.0 / durationMs else null,
                 "videoMime" to videoMime,
                 "audioMime" to audioMime,
+                "date" to meta(MediaMetadataRetriever.METADATA_KEY_DATE),
             )
         } finally {
             retriever.release()

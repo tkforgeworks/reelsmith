@@ -9,9 +9,9 @@ import '../share/share_sheet.dart';
 import 'spike_runner.dart';
 import 'storage_check.dart';
 
-/// REEL-3 test screen: runs the video engine checks on the phone, shows the report
-/// with share and copy buttons, and plays the joined video. Temporary, replaced by the
-/// real home screen in REEL-6.
+/// Checks to run on a real phone: the video engine (REEL-3) and clip storage
+/// (REEL-4), with a report to share. Opened from the home menu, in release
+/// candidates and debug builds only.
 class SpikeScreen extends StatefulWidget {
   const SpikeScreen({super.key});
 
