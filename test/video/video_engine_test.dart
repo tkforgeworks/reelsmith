@@ -32,29 +32,34 @@ void main() {
     'channels': 2,
   };
 
-  test('normalise asks for one portrait second with the stamp', () async {
-    answer = (_) => exported;
-    final r = await const VideoEngine().normalise(
-      source: 'in.mp4',
-      startMs: 2500,
-      stampPng: 'stamp.png',
-      output: 'out.mp4',
-    );
-    expect(calls.single.method, 'normalise');
-    expect(calls.single.arguments, {
-      'source': 'in.mp4',
-      'startMs': 2500,
-      'stampPng': 'stamp.png',
-      'output': 'out.mp4',
-      'width': 1080,
-      'height': 1920,
-      'fps': 30,
-      'marginPx': 32,
-    });
-    expect(r.videoEncoder, 'c2.hw.avc.encoder');
-    expect(r.describe, contains('1.000 s, video/avc 1080x1920, 30 frames'));
-    expect(r.describe, contains('48000 Hz 2ch, 1024 KiB'));
-  });
+  test(
+    'normalise asks for one second in the wanted size with the stamp',
+    () async {
+      answer = (_) => exported;
+      final r = await const VideoEngine().normalise(
+        source: 'in.mp4',
+        startMs: 2500,
+        stampPng: 'stamp.png',
+        width: 1920,
+        height: 1080,
+        output: 'out.mp4',
+      );
+      expect(calls.single.method, 'normalise');
+      expect(calls.single.arguments, {
+        'source': 'in.mp4',
+        'startMs': 2500,
+        'stampPng': 'stamp.png',
+        'output': 'out.mp4',
+        'width': 1920,
+        'height': 1080,
+        'fps': 30,
+        'marginPx': 32,
+      });
+      expect(r.videoEncoder, 'c2.hw.avc.encoder');
+      expect(r.describe, contains('1.000 s, video/avc 1080x1920, 30 frames'));
+      expect(r.describe, contains('48000 Hz 2ch, 1024 KiB'));
+    },
+  );
 
   test('concat copies without re-encoding unless told not to', () async {
     answer = (_) => {...exported, 'videoEncoder': null};
@@ -83,6 +88,8 @@ void main() {
         source: 'in.mp4',
         startMs: 0,
         stampPng: 's.png',
+        width: 1080,
+        height: 1920,
         output: 'o.mp4',
       ),
       throwsA(

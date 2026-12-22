@@ -10,8 +10,8 @@ class VideoEngine {
 
   final MethodChannel _channel;
 
-  /// Segment frame size and maximum frame rate.
-  static const width = 1080, height = 1920, fps = 30;
+  /// Maximum frame rate of a segment.
+  static const fps = 30;
 
   /// Distance of the date stamp from the bottom-right corner, in pixels.
   static const stampMarginPx = 32;
@@ -23,24 +23,31 @@ class VideoEngine {
     await _invoke<Map<Object?, Object?>>('probe', {'path': path}),
   );
 
-  /// Writes the first frame of [source] to [output] as a JPEG, at most
-  /// [maxSize] pixels on its longer side.
+  /// Writes the frame of [source] at [timeMs] to [output] as a JPEG, at most
+  /// [maxSize] pixels on its longer side. Unless [exact], it's the nearest
+  /// key frame, which is much quicker to get.
   Future<void> thumbnail({
     required String source,
     required String output,
+    int timeMs = 0,
+    bool exact = false,
     int maxSize = 480,
   }) => _channel.invokeMethod<void>('thumbnail', {
     'source': source,
     'output': output,
+    'timeMs': timeMs,
+    'exact': exact,
     'maxSize': maxSize,
   });
 
-  /// One second of [source] from [startMs], filling the segment frame, with
-  /// the [stampPng] overlay, written to [output].
+  /// One second of [source] from [startMs], cropped to fill a frame of
+  /// [width] by [height], with the [stampPng] overlay, written to [output].
   Future<ExportInfo> normalise({
     required String source,
     required int startMs,
     required String stampPng,
+    required int width,
+    required int height,
     required String output,
   }) => _export('normalise', {
     'source': source,

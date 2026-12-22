@@ -3,11 +3,10 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:forge_ui/forge_ui.dart';
 import 'package:heroicons/heroicons.dart';
-import 'package:image_picker/image_picker.dart';
 
 import '../app/dates.dart';
+import '../capture/capture.dart';
 import '../clips/clip_database.dart';
-import '../clips/clip_maker.dart';
 import '../clips/clip_store.dart';
 import '../spike/spike_screen.dart';
 import 'action_button.dart';
@@ -21,32 +20,17 @@ class HomeScreen extends StatefulWidget {
   const HomeScreen({
     super.key,
     required this.store,
-    required this.maker,
+    required this.capture,
     this.showChecks = false,
     this.now = DateTime.now,
-    this.pickVideo = _pickWithSystem,
   });
 
   final ClipStore store;
-  final ClipMaker maker;
+  final Capture capture;
 
   /// Whether the menu offers the on-phone checks.
   final bool showChecks;
   final DateTime Function() now;
-
-  /// Gets a video's path from the camera or gallery, or null if the user
-  /// backs out. The phone's own camera and picker stand in until REEL-5.
-  final Future<String?> Function(ClipSource source) pickVideo;
-
-  static Future<String?> _pickWithSystem(ClipSource source) async {
-    final file = await ImagePicker().pickVideo(
-      source: switch (source) {
-        ClipSource.camera => ImageSource.camera,
-        ClipSource.gallery => ImageSource.gallery,
-      },
-    );
-    return file?.path;
-  }
 
   @override
   State<HomeScreen> createState() => _HomeScreenState();
@@ -118,46 +102,14 @@ class _HomeScreenState extends State<HomeScreen> {
   );
 
   /// Films or imports a clip for [day], replacing the one it has.
-  Future<void> _add(DateTime day, ClipSource source) async {
-    final messenger = ScaffoldMessenger.of(context);
-    final navigator = Navigator.of(context, rootNavigator: true);
-    void say(String text) =>
-        messenger.showSnackBar(SnackBar(content: Text(text)));
-
-    final String? video;
-    try {
-      video = await widget.pickVideo(source);
-    } on Exception catch (e) {
-      say("Couldn't get a video: $e");
-      return;
-    }
-    if (video == null || !mounted) return;
-
-    unawaited(
-      showDialog<void>(
-        context: context,
-        barrierDismissible: false,
-        builder: (_) => const _SavingDialog(),
-      ),
-    );
-    String? message;
-    try {
-      final result = await widget.maker.make(
-        video: video,
-        day: day,
-        shape: _shape,
-        source: source,
-        filmedAt: source == ClipSource.camera ? widget.now() : null,
-      );
-      if (result.clip.galleryUri == null) {
-        message = "Saved, but it couldn't be copied to your gallery.";
-      }
-    } on Exception catch (e) {
-      message = "Couldn't save the clip: $e";
-    }
-    navigator.pop();
-    if (message != null) say(message);
-  }
+  Future<void> _add(DateTime day, ClipSource source) => switch (source) {
+    ClipSource.camera => widget.capture.film(context, day: day, shape: _shape),
+    ClipSource.gallery => widget.capture.import(
+      context,
+      day: day,
+      shape: _shape,
+    ),
+  };
 
   @override
   Widget build(BuildContext context) {
@@ -350,25 +302,5 @@ class _HomeMenu extends StatelessWidget {
         ),
       ),
     ],
-  );
-}
-
-class _SavingDialog extends StatelessWidget {
-  const _SavingDialog();
-
-  @override
-  Widget build(BuildContext context) => PopScope(
-    canPop: false,
-    child: AlertDialog(
-      content: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text('Saving your clip…', style: context.text.titleSmall),
-          const SizedBox(height: 16),
-          const LinearProgressIndicator(),
-        ],
-      ),
-    ),
   );
 }

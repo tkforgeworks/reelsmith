@@ -3,8 +3,9 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:forge_ui/forge_ui.dart';
-import 'package:heroicons/heroicons.dart';
 import 'package:video_player/video_player.dart';
+
+import 'sound_toggle.dart';
 
 /// Plays a clip in a loop, muted until it's tapped. Shows the thumbnail until the
 /// video is ready. Give it a key per file: it doesn't switch files itself.
@@ -76,31 +77,7 @@ class _ClipPlayerState extends State<ClipPlayer> {
               ),
             if (_ready) ...[
               VideoPlayer(_player),
-              Semantics(
-                button: true,
-                label: _muted ? 'Turn sound on' : 'Turn sound off',
-                onTap: _toggleSound,
-                excludeSemantics: true,
-                child: GestureDetector(
-                  behavior: HitTestBehavior.opaque,
-                  onTap: _toggleSound,
-                ),
-              ),
-              Positioned(
-                left: 8,
-                bottom: 8,
-                child: IgnorePointer(
-                  child: CircleAvatar(
-                    radius: 16,
-                    backgroundColor: context.colors.onSurface,
-                    child: HeroIcon(
-                      _muted ? HeroIcons.speakerXMark : HeroIcons.speakerWave,
-                      size: 18,
-                      color: context.colors.surface,
-                    ),
-                  ),
-                ),
-              ),
+              SoundToggle(muted: _muted, onTap: _toggleSound),
             ],
             Positioned(
               left: 8,

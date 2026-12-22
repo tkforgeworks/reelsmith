@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:reelsmith/clips/clip_database.dart';
 import 'package:reelsmith/clips/date_stamp.dart';
 import 'package:reelsmith/spike/spike_runner.dart';
 import 'package:reelsmith/video/video_engine.dart';
@@ -42,6 +43,10 @@ void main() {
     expect(segmentProblems('s1', export(), landscape), [
       's1 shows as 1920x1080',
     ]);
+    expect(
+      segmentProblems('s1', export(), landscape, shape: ClipShape.landscape),
+      isEmpty,
+    );
   });
 
   test(

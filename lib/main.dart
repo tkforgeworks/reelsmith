@@ -8,6 +8,7 @@ import 'package:package_info_plus/package_info_plus.dart';
 import 'package:path_provider/path_provider.dart';
 
 import 'app/theme.dart';
+import 'capture/capture.dart';
 import 'clips/clip_database.dart';
 import 'clips/clip_maker.dart';
 import 'clips/clip_store.dart';
@@ -27,10 +28,12 @@ Future<void> main() async {
     gallery: const Gallery(),
     engine: engine,
   );
-  final maker = ClipMaker(
+  final temp = await getTemporaryDirectory();
+  final capture = Capture(
     store: store,
+    maker: ClipMaker(store: store, engine: engine, temp: temp),
     engine: engine,
-    temp: await getTemporaryDirectory(),
+    temp: temp,
   );
   final version = (await PackageInfo.fromPlatform()).version;
 
@@ -38,7 +41,7 @@ Future<void> main() async {
     ReelsmithApp(
       home: HomeScreen(
         store: store,
-        maker: maker,
+        capture: capture,
         showChecks: kDebugMode || version.contains('-rc.'),
       ),
     ),

@@ -40,6 +40,8 @@ class ClipMaker {
         source: video,
         startMs: startMs ?? middleSecondMs(probe.durationMs),
         stampPng: stamp.path,
+        width: shape.width,
+        height: shape.height,
         output: segment.path,
       );
       return await _store.save(

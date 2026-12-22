@@ -9,6 +9,8 @@ import android.media.MediaFormat
 import android.media.MediaMetadataRetriever
 import android.net.Uri
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import android.os.SystemClock
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
@@ -38,6 +40,7 @@ import io.flutter.plugin.common.BinaryMessenger
 import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
 import java.io.File
+import java.util.concurrent.Executors
 
 /**
  * The app's video engine, on Media3 Transformer: cuts one second from a clip
@@ -46,7 +49,8 @@ import java.io.File
  *
  * Dart calls it over the `reelsmith/video` channel (lib/video/video_engine.dart).
  * Transformer runs on the main looper and calls back there, so each call
- * answers from its listener. One export runs at a time.
+ * answers from its listener. One export runs at a time. Frames are read on a
+ * thread of their own, because that is slow enough to freeze the screen.
  */
 @UnstableApi
 class VideoEngine(private val context: Context, messenger: BinaryMessenger) :
@@ -54,6 +58,8 @@ class VideoEngine(private val context: Context, messenger: BinaryMessenger) :
 
     private val channel = MethodChannel(messenger, "reelsmith/video")
     private var busy = false
+    private val worker = Executors.newSingleThreadExecutor()
+    private val main = Handler(Looper.getMainLooper())
 
     init {
         channel.setMethodCallHandler(this)
@@ -64,9 +70,13 @@ class VideoEngine(private val context: Context, messenger: BinaryMessenger) :
             when (call.method) {
                 "info" -> result.success(info())
                 "probe" -> result.success(probe(call.arg("path")))
-                "thumbnail" -> {
-                    thumbnail(call)
-                    result.success(null)
+                "thumbnail" -> worker.execute {
+                    try {
+                        thumbnail(call)
+                        main.post { result.success(null) }
+                    } catch (e: Exception) {
+                        main.post { result.error("THUMBNAIL", e.toString(), null) }
+                    }
                 }
                 "normalise" -> export(result) { normalise(call) }
                 "concat" -> export(result) { concat(call) }
@@ -129,17 +139,22 @@ class VideoEngine(private val context: Context, messenger: BinaryMessenger) :
     }
 
     /**
-     * Writes the first frame of `source` to `output` as a JPEG, upright and
-     * at most `maxSize` pixels on its longer side.
+     * Writes the frame of `source` at `timeMs` to `output` as a JPEG, upright
+     * and at most `maxSize` pixels on its longer side. Takes the nearest key
+     * frame unless `exact`.
      */
     private fun thumbnail(call: MethodCall) {
         val maxSize: Int = call.arg("maxSize")
+        val timeUs = call.arg<Number>("timeMs").toLong() * 1000
+        val option = if (call.arg("exact")) {
+            MediaMetadataRetriever.OPTION_CLOSEST
+        } else {
+            MediaMetadataRetriever.OPTION_CLOSEST_SYNC
+        }
         val retriever = MediaMetadataRetriever()
         val frame = try {
             retriever.setDataSource(call.arg<String>("source"))
-            retriever.getScaledFrameAtTime(
-                0, MediaMetadataRetriever.OPTION_CLOSEST_SYNC, maxSize, maxSize,
-            )
+            retriever.getScaledFrameAtTime(timeUs, option, maxSize, maxSize)
         } finally {
             retriever.release()
         } ?: throw IllegalArgumentException("no frame to make a thumbnail from")

@@ -1,4 +1,3 @@
-import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
@@ -7,57 +6,7 @@ import 'package:reelsmith/app/theme.dart';
 import 'package:reelsmith/home/clip_player.dart';
 import 'package:video_player_platform_interface/video_player_platform_interface.dart';
 
-class FakeVideoPlatform extends VideoPlayerPlatform {
-  double? volume;
-  bool playing = false;
-  bool looping = false;
-  bool mixes = false;
-
-  @override
-  Future<void> init() async {}
-
-  @override
-  Future<int?> createWithOptions(VideoCreationOptions options) async => 1;
-
-  @override
-  Stream<VideoEvent> videoEventsFor(int playerId) => Stream.value(
-    VideoEvent(
-      eventType: VideoEventType.initialized,
-      duration: const Duration(seconds: 1),
-      size: const Size(1080, 1920),
-    ),
-  );
-
-  @override
-  Future<void> setMixWithOthers(bool mixWithOthers) async =>
-      mixes = mixWithOthers;
-
-  @override
-  Future<void> setLooping(int playerId, bool looping) async =>
-      this.looping = looping;
-
-  @override
-  Future<void> setVolume(int playerId, double volume) async =>
-      this.volume = volume;
-
-  @override
-  Future<void> setPlaybackSpeed(int playerId, double speed) async {}
-
-  @override
-  Future<void> play(int playerId) async => playing = true;
-
-  @override
-  Future<void> pause(int playerId) async => playing = false;
-
-  @override
-  Future<Duration> getPosition(int playerId) async => Duration.zero;
-
-  @override
-  Future<void> dispose(int playerId) async {}
-
-  @override
-  Widget buildViewWithOptions(VideoViewOptions options) => const SizedBox();
-}
+import '../support/fake_video_platform.dart';
 
 void main() {
   testWidgets('a clip loops muted, and tapping it switches the sound', (

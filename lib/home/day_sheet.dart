@@ -206,7 +206,10 @@ class _DaySheetState extends State<_DaySheet> {
             HeroIcons.arrowsRightLeft,
             'Replace',
             c.primary,
-            () => _add(ClipSource.gallery),
+            // Today can be filmed again; a past day can't.
+            () => _add(
+              _day == widget.today ? ClipSource.camera : ClipSource.gallery,
+            ),
           ),
           const SizedBox(width: 12),
           button(HeroIcons.trash, 'Delete', c.error, _delete),
