@@ -65,7 +65,7 @@ class _PickSecondScreenState extends State<PickSecondScreen> {
   Timer? _loop;
   bool _ready = false, _failed = false, _muted = true;
   bool _dragging = false, _hidden = false, _saving = false;
-  bool _seeking = false;
+  bool _seeking = false, _checking = false;
   String? _error;
 
   @override
@@ -88,8 +88,6 @@ class _PickSecondScreenState extends State<PickSecondScreen> {
   Future<void> _start() async {
     try {
       await _player.initialize();
-      // Without this, reaching the end of the video stops the player.
-      await _player.setLooping(true);
       await _player.setVolume(0);
       if (!mounted) return;
       setState(() => _ready = true);
@@ -118,7 +116,30 @@ class _PickSecondScreenState extends State<PickSecondScreen> {
     if (!mounted || !_ready || _dragging || _hidden || _saving) return;
     unawaited(_player.seekTo(Duration(milliseconds: _startMs)));
     unawaited(_player.play());
-    _loop = Timer(const Duration(seconds: 1), _play);
+    _loop = Timer.periodic(
+      const Duration(milliseconds: 30),
+      (loop) => unawaited(_replayAtEnd(loop)),
+    );
+  }
+
+  /// Starts over once the kept second has really been shown. Counting a second
+  /// from the seek would cut it short by the time the seek takes.
+  Future<void> _replayAtEnd(Timer loop) async {
+    if (_checking) return;
+    _checking = true;
+    final Duration? position;
+    try {
+      position = await _player.position;
+    } finally {
+      _checking = false;
+    }
+    if (!mounted || !loop.isActive || position == null) return;
+    final end = math.min(
+      _startMs + 1000,
+      // The last position reported can fall just short of the duration.
+      _player.value.duration.inMilliseconds - 20,
+    );
+    if (position.inMilliseconds >= end) _play();
   }
 
   void _stop() {

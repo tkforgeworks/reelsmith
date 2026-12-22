@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
 import 'package:video_player_platform_interface/video_player_platform_interface.dart';
 
 /// Stands in for the phone's video player.
@@ -11,6 +12,23 @@ class FakeVideoPlatform extends VideoPlayerPlatform {
 
   /// Every position asked for, in milliseconds.
   final seeks = <int>[];
+
+  /// How far it had played each time it was sent elsewhere.
+  final playedTo = <int>[];
+
+  /// How long it takes to start playing after a seek, as on a real phone.
+  Duration seekDelay = Duration.zero;
+  DateTime? _playsFrom;
+  int _target = 0;
+
+  static DateTime _now() => TestWidgetsFlutterBinding.instance.clock.now();
+
+  int get _position {
+    final from = _playsFrom;
+    if (from == null) return _target;
+    final played = _now().difference(from).inMilliseconds;
+    return _target + (played < 0 ? 0 : played);
+  }
 
   @override
   Future<void> init() async {}
@@ -49,11 +67,15 @@ class FakeVideoPlatform extends VideoPlayerPlatform {
   Future<void> pause(int playerId) async => playing = false;
 
   @override
-  Future<void> seekTo(int playerId, Duration position) async =>
-      seeks.add(position.inMilliseconds);
+  Future<void> seekTo(int playerId, Duration position) async {
+    playedTo.add(_position);
+    seeks.add(_target = position.inMilliseconds);
+    _playsFrom = _now().add(seekDelay);
+  }
 
   @override
-  Future<Duration> getPosition(int playerId) async => Duration.zero;
+  Future<Duration> getPosition(int playerId) async =>
+      Duration(milliseconds: _position);
 
   @override
   Future<void> dispose(int playerId) async {}
