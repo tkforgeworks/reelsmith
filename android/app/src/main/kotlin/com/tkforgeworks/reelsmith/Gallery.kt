@@ -15,8 +15,8 @@ import java.io.IOException
 import java.util.concurrent.Executors
 
 /**
- * Copies clips into Movies/Reelsmith, which gallery apps show as the
- * "Reelsmith" album, and removes them again. Works through MediaStore, which
+ * Copies videos into a folder under Movies, which gallery apps show as an
+ * album, and removes them again. Works through MediaStore, which
  * needs no permission for the app's own files from Android 10 (minSdk 29).
  *
  * Dart calls it over the `reelsmith/gallery` channel (lib/clips/gallery.dart).
@@ -34,7 +34,9 @@ class Gallery(context: Context, messenger: BinaryMessenger) : MethodChannel.Meth
 
     override fun onMethodCall(call: MethodCall, result: MethodChannel.Result) {
         val action: () -> Any = when (call.method) {
-            "saveVideo" -> { -> saveVideo(File(call.arg<String>("path")), call.arg("name")) }
+            "saveVideo" -> { ->
+                saveVideo(File(call.arg<String>("path")), call.arg("name"), call.arg("album"))
+            }
             "delete" -> { -> delete(Uri.parse(call.arg("uri")), call.arg("name")) }
             "exists" -> { -> exists(Uri.parse(call.arg("uri"))) }
             else -> return result.notImplemented()
@@ -49,16 +51,16 @@ class Gallery(context: Context, messenger: BinaryMessenger) : MethodChannel.Meth
         }
     }
 
-    private fun saveVideo(file: File, name: String): String {
+    private fun saveVideo(file: File, name: String, album: String): String {
         val values = ContentValues().apply {
             put(MediaStore.Video.Media.DISPLAY_NAME, name)
             put(MediaStore.Video.Media.MIME_TYPE, "video/mp4")
-            put(MediaStore.Video.Media.RELATIVE_PATH, "${Environment.DIRECTORY_MOVIES}/Reelsmith")
+            put(MediaStore.Video.Media.RELATIVE_PATH, "${Environment.DIRECTORY_MOVIES}/$album")
             // Hidden from other apps until the copy is complete.
             put(MediaStore.Video.Media.IS_PENDING, 1)
         }
-        val album = MediaStore.Video.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
-        val uri = resolver.insert(album, values) ?: throw IOException("MediaStore refused $name")
+        val videos = MediaStore.Video.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
+        val uri = resolver.insert(videos, values) ?: throw IOException("MediaStore refused $name")
         try {
             val output = resolver.openOutputStream(uri) ?: throw IOException("could not open $uri")
             output.use { out -> file.inputStream().use { it.copyTo(out) } }

@@ -7,6 +7,7 @@ import 'package:forge_ui/forge_ui.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:path_provider/path_provider.dart';
 
+import 'app/keep_screen_on.dart';
 import 'app/theme.dart';
 import 'capture/capture.dart';
 import 'clips/clip_database.dart';
@@ -14,6 +15,7 @@ import 'clips/clip_maker.dart';
 import 'clips/clip_store.dart';
 import 'clips/gallery.dart';
 import 'home/home_screen.dart';
+import 'reel/reel_maker.dart';
 import 'video/video_engine.dart';
 
 Future<void> main() async {
@@ -21,11 +23,12 @@ Future<void> main() async {
   registerForgeFontLicenses();
 
   const engine = VideoEngine();
+  const gallery = Gallery();
   final documents = await getApplicationDocumentsDirectory();
   final store = ClipStore(
     db: ClipDatabase(driftDatabase(name: 'reelsmith')),
     folder: Directory('${documents.path}/clips'),
-    gallery: const Gallery(),
+    gallery: gallery,
     engine: engine,
   );
   final temp = await getTemporaryDirectory();
@@ -35,6 +38,13 @@ Future<void> main() async {
     engine: engine,
     temp: temp,
   );
+  final reelMaker = ReelMaker(
+    store: store,
+    engine: engine,
+    gallery: gallery,
+    folder: Directory('${temp.path}/reel'),
+    keepScreenOn: keepScreenOn,
+  );
   final version = (await PackageInfo.fromPlatform()).version;
 
   runApp(
@@ -42,6 +52,7 @@ Future<void> main() async {
       home: HomeScreen(
         store: store,
         capture: capture,
+        reelMaker: reelMaker,
         showChecks: kDebugMode || version.contains('-rc.'),
       ),
     ),

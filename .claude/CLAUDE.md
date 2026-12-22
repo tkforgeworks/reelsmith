@@ -92,6 +92,11 @@ Flutter 3.47.5 / Dart 3.13.4. Package `reelsmith`, application id
 - An imported video with a date only fills the day it was taken, in the
   phone's local time (`import_rule.dart`). Without a date the user is warned
   and decides. Filming today never asks.
+- Making a video (`lib/reel/`): `ReelMaker` joins the chosen days' clips by
+  copying them (`ReelJoiner`), encoding again only when the copy fails, and
+  saves the result in its own "Reelsmith videos" gallery album. The app keeps
+  its own copy only while the video is on screen, and no record of it. It
+  works only while the app is open: no background service or notification.
 - `ClipMaker` turns any video into a stamped one-second clip and saves it.
 - No state-management package: screens get what they need through their
   constructor, wired in `main.dart`, and the home screen listens to
@@ -108,9 +113,9 @@ Flutter 3.47.5 / Dart 3.13.4. Package `reelsmith`, application id
   (`lib/capture/`, REEL-5 and REEL-37).
 - The video engine makes portrait and landscape clips, but the app only asks
   for portrait: the shape choice comes with REEL-9.
-- The home menu has "Phone checks" (`lib/spike/`: video engine and clip
-  storage) in release candidates and debug builds only. Make a video, Settings
-  and About join the menu with REEL-8 and REEL-9.
+- The home menu has "Make a video" (`lib/reel/`, REEL-8), and "Phone checks"
+  (`lib/spike/`: video engine, clip storage and joining 365 clips) in release
+  candidates and debug builds only. Settings and About join it with REEL-9.
 - The upload keystore exists (kept in the password manager) and its three repo
   secrets are set. `v0.1.0-rc.1` is the first signed prerelease, and its AAB
   has been uploaded to Google Play by hand.

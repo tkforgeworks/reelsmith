@@ -33,6 +33,7 @@ import androidx.media3.transformer.EditedMediaItemSequence
 import androidx.media3.transformer.Effects
 import androidx.media3.transformer.ExportException
 import androidx.media3.transformer.ExportResult
+import androidx.media3.transformer.ProgressHolder
 import androidx.media3.transformer.Transformer
 import androidx.media3.transformer.VideoEncoderSettings
 import com.google.common.collect.ImmutableList
@@ -57,9 +58,16 @@ class VideoEngine(private val context: Context, messenger: BinaryMessenger) :
     MethodChannel.MethodCallHandler {
 
     private val channel = MethodChannel(messenger, "reelsmith/video")
-    private var busy = false
+    private var running: Export? = null
     private val worker = Executors.newSingleThreadExecutor()
     private val main = Handler(Looper.getMainLooper())
+
+    /** The export under way, and the call waiting for it. */
+    private class Export(
+        val transformer: Transformer,
+        val output: String,
+        val result: MethodChannel.Result,
+    )
 
     init {
         channel.setMethodCallHandler(this)
@@ -81,6 +89,11 @@ class VideoEngine(private val context: Context, messenger: BinaryMessenger) :
                 "normalise" -> export(result) { normalise(call) }
                 "concat" -> export(result) { concat(call) }
                 "imageToVideo" -> export(result) { imageToVideo(call) }
+                "progress" -> result.success(progress())
+                "cancel" -> {
+                    cancel()
+                    result.success(null)
+                }
                 else -> result.notImplemented()
             }
         } catch (e: Exception) {
@@ -254,19 +267,43 @@ class VideoEngine(private val context: Context, messenger: BinaryMessenger) :
 
     /** Runs one export and answers `result` from its listener. */
     private fun export(result: MethodChannel.Result, build: () -> Pair<Composition, String>) {
-        if (busy) {
+        if (running != null) {
             result.error("BUSY", "another export is running", null)
             return
         }
         val (composition, output) = build()
         File(output).delete()
         val started = SystemClock.elapsedRealtime()
-        busy = true
+        val transformer = buildTransformer(result, started)
+        running = Export(transformer, output, result)
         try {
-            buildTransformer(result, started).start(composition, output)
+            transformer.start(composition, output)
         } catch (e: Exception) {
-            busy = false
+            running = null
             result.error("START_FAILED", causes(e), null)
+        }
+    }
+
+    /** How far the running export is, from 0 to 1, or null if not known. */
+    private fun progress(): Double? {
+        val holder = ProgressHolder()
+        val state = running?.transformer?.getProgress(holder)
+        return if (state == Transformer.PROGRESS_STATE_AVAILABLE) holder.progress / 100.0 else null
+    }
+
+    /**
+     * Stops the running export, if any, and removes its unfinished file.
+     * Transformer doesn't call its listener for this, so the waiting call is
+     * answered here.
+     */
+    private fun cancel() {
+        val export = running ?: return
+        running = null
+        try {
+            export.transformer.cancel()
+        } finally {
+            File(export.output).delete()
+            export.result.error("CANCELLED", "the export was cancelled", null)
         }
     }
 
@@ -283,7 +320,9 @@ class VideoEngine(private val context: Context, messenger: BinaryMessenger) :
             )
             .addListener(object : Transformer.Listener {
                 override fun onCompleted(composition: Composition, exportResult: ExportResult) {
-                    busy = false
+                    // A cancelled export has had its answer.
+                    if (running?.result !== result) return
+                    running = null
                     result.success(describe(exportResult, SystemClock.elapsedRealtime() - started))
                 }
 
@@ -292,7 +331,8 @@ class VideoEngine(private val context: Context, messenger: BinaryMessenger) :
                     exportResult: ExportResult,
                     exportException: ExportException,
                 ) {
-                    busy = false
+                    if (running?.result !== result) return
+                    running = null
                     result.error(
                         exportException.errorCodeName,
                         causes(exportException),

@@ -15,10 +15,14 @@ class FakeGallery implements Gallery {
   int _next = 0;
 
   @override
-  Future<String> saveVideo({required String path, required String name}) async {
+  Future<String> saveVideo({
+    required String path,
+    required String name,
+    String album = Gallery.clipsAlbum,
+  }) async {
     if (broken) throw PlatformException(code: 'GALLERY');
     final uri = 'content://media/${_next++}';
-    album[uri] = name;
+    this.album[uri] = name;
     return uri;
   }
 
