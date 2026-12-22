@@ -15,8 +15,8 @@ import '../home/sound_toggle.dart';
 import '../video/video_engine.dart';
 import 'film_strip.dart';
 
-/// Gets the frame of a video at a moment, or null if it can't be read.
-typedef FrameReader = Future<ImageProvider?> Function(
+/// Gets the frame of a video at a moment. Throws if it can't be read.
+typedef FrameReader = Future<ImageProvider> Function(
   int timeMs, {
   required bool exact,
 });
@@ -62,11 +62,13 @@ class _PickSecondScreenState extends State<PickSecondScreen> {
     null,
   );
 
+  static const _slowFrame = Duration(milliseconds: 300);
+
   Timer? _loop;
   bool _ready = false, _failed = false, _muted = true;
   bool _dragging = false, _hidden = false, _saving = false;
   bool _seeking = false, _checking = false;
-  String? _error;
+  String? _error, _frameError;
 
   @override
   void initState() {
@@ -98,15 +100,30 @@ class _PickSecondScreenState extends State<PickSecondScreen> {
   }
 
   Future<void> _readFrames() async {
-    final frameMs = widget.durationMs / _frames.length;
-    for (var i = 0; i < _frames.length; i++) {
-      final frame = await widget.readFrame(
-        ((i + 0.5) * frameMs).round(),
-        // Key frames are about a second apart: too few for a short video.
-        exact: frameMs < 1000,
-      );
-      if (!mounted) return;
-      setState(() => _frames[i] = frame);
+    // Key frames first, because they fill the strip quickly. Then the exact
+    // ones, which matter when a video has few key frames, unless this phone
+    // takes too long over them.
+    for (final exact in [false, true]) {
+      for (var i = 0; i < _frames.length; i++) {
+        final clock = Stopwatch()..start();
+        final timeMs = ((i + 0.5) * widget.durationMs / _frames.length).round();
+        ImageProvider? frame;
+        try {
+          frame = await widget.readFrame(timeMs, exact: exact);
+        } on Exception catch (e) {
+          _frameError = '$e';
+        }
+        if (!mounted) return;
+        if (frame != null) setState(() => _frames[i] = frame);
+        if (exact && (_saving || frame == null || clock.elapsed > _slowFrame)) {
+          return;
+        }
+      }
+      if (_frames.every((f) => f == null)) {
+        // Shows why, instead of leaving an empty strip.
+        setState(() {});
+        return;
+      }
     }
   }
 
@@ -359,6 +376,16 @@ class _PickSecondScreenState extends State<PickSecondScreen> {
           onDragging: _setDragging,
         ),
       ),
+      if (_frameError != null && _frames.every((f) => f == null)) ...[
+        const SizedBox(height: 10),
+        Text(
+          'The film strip couldn’t be loaded, but you can still pick a '
+          'second. ($_frameError)',
+          maxLines: 5,
+          overflow: TextOverflow.ellipsis,
+          style: ForgeType.ui(size: 13, color: quiet),
+        ),
+      ],
       const SizedBox(height: 6),
       Row(
         children: [
