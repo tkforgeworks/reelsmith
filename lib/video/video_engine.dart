@@ -23,6 +23,18 @@ class VideoEngine {
     await _invoke<Map<Object?, Object?>>('probe', {'path': path}),
   );
 
+  /// Writes the first frame of [source] to [output] as a JPEG, at most
+  /// [maxSize] pixels on its longer side.
+  Future<void> thumbnail({
+    required String source,
+    required String output,
+    int maxSize = 480,
+  }) => _channel.invokeMethod<void>('thumbnail', {
+    'source': source,
+    'output': output,
+    'maxSize': maxSize,
+  });
+
   /// One second of [source] from [startMs], filling the segment frame, with
   /// the [stampPng] overlay, written to [output].
   Future<ExportInfo> normalise({

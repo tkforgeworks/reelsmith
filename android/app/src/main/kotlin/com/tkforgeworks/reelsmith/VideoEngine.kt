@@ -1,6 +1,7 @@
 package com.tkforgeworks.reelsmith
 
 import android.content.Context
+import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.media.MediaCodecList
 import android.media.MediaExtractor
@@ -63,6 +64,10 @@ class VideoEngine(private val context: Context, messenger: BinaryMessenger) :
             when (call.method) {
                 "info" -> result.success(info())
                 "probe" -> result.success(probe(call.arg("path")))
+                "thumbnail" -> {
+                    thumbnail(call)
+                    result.success(null)
+                }
                 "normalise" -> export(result) { normalise(call) }
                 "concat" -> export(result) { concat(call) }
                 "imageToVideo" -> export(result) { imageToVideo(call) }
@@ -120,6 +125,27 @@ class VideoEngine(private val context: Context, messenger: BinaryMessenger) :
         } finally {
             retriever.release()
         }
+    }
+
+    /**
+     * Writes the first frame of `source` to `output` as a JPEG, upright and
+     * at most `maxSize` pixels on its longer side.
+     */
+    private fun thumbnail(call: MethodCall) {
+        val maxSize: Int = call.arg("maxSize")
+        val retriever = MediaMetadataRetriever()
+        val frame = try {
+            retriever.setDataSource(call.arg<String>("source"))
+            retriever.getScaledFrameAtTime(
+                0, MediaMetadataRetriever.OPTION_CLOSEST_SYNC, maxSize, maxSize,
+            )
+        } finally {
+            retriever.release()
+        } ?: throw IllegalArgumentException("no frame to make a thumbnail from")
+        File(call.arg<String>("output")).outputStream().use {
+            check(frame.compress(Bitmap.CompressFormat.JPEG, 85, it)) { "JPEG was not written" }
+        }
+        frame.recycle()
     }
 
     /**
@@ -280,5 +306,5 @@ class VideoEngine(private val context: Context, messenger: BinaryMessenger) :
         generateSequence(e) { it.cause }.take(6).joinToString("\n  caused by ") { it.toString() }
 }
 
-private fun <T> MethodCall.arg(name: String): T =
+internal fun <T> MethodCall.arg(name: String): T =
     argument<T>(name) ?: throw IllegalArgumentException("missing argument $name")

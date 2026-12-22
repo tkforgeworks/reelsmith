@@ -26,6 +26,7 @@ Flutter 3.47.5 / Dart 3.13.4. Package `reelsmith`, application id
 | Format check | `dart format --output=none --set-exit-if-changed .` |
 | Lint | `flutter analyze` |
 | Test | `flutter test` |
+| Regenerate Drift code | `dart run build_runner build` (commit the `.g.dart`; CI doesn't generate it) |
 | Release build | `scripts/release/build-android.sh` (`ANDROID_SIGNING=debug` for a dry run without the keystore) |
 
 ## Repo & process conventions (org standard)
@@ -79,11 +80,20 @@ Flutter 3.47.5 / Dart 3.13.4. Package `reelsmith`, application id
   not FFmpeg: FFmpeg's hardware H.264 encoder failed on the test phone (see
   `docs/video-engine-spike.md`). Keep `media3Version` equal to the Media3
   version the `video_player` plugin uses.
+- Clip storage (`lib/clips/`): `ClipStore` is the only way clips are saved,
+  replaced or deleted. One clip per day **and shape** in a Drift table, files
+  in the app's own folder, and a copy in the "Reelsmith" gallery album through
+  the app's own MediaStore channel (`Gallery.kt`). Replacing or deleting a day
+  removes its gallery copy too. A failed gallery copy never fails a save.
+- `minSdk` is 29 (Android 10), so the gallery needs no storage permission.
+- Every change to a Drift table needs a schema version bump and an upgrade
+  step.
 
 ## Current status
 
-- `v0.1.0/main` is open. The app opens into a temporary video-engine test screen
-  (`lib/spike/`, REEL-3); REEL-6 replaces it with the real home screen.
+- `v0.1.0/main` is open. The app opens into a temporary test screen for the
+  video engine and clip storage (`lib/spike/`, REEL-3 and REEL-4); REEL-6
+  replaces it with the real home screen.
 - The upload keystore exists (kept in the password manager) and its three repo
   secrets are set. `v0.1.0-rc.1` is the first signed prerelease, and its AAB
   has been uploaded to Google Play by hand.

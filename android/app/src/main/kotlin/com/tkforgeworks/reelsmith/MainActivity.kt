@@ -8,6 +8,8 @@ class MainActivity : FlutterActivity() {
     @UnstableApi
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
-        VideoEngine(applicationContext, flutterEngine.dartExecutor.binaryMessenger)
+        val messenger = flutterEngine.dartExecutor.binaryMessenger
+        VideoEngine(applicationContext, messenger)
+        Gallery(applicationContext, messenger)
     }
 }
