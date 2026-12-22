@@ -5,13 +5,14 @@ import 'package:path_provider/path_provider.dart';
 
 import '../clips/clip_database.dart';
 import '../clips/clip_store.dart';
+import '../clips/date_stamp.dart';
 import '../clips/gallery.dart';
 import '../video/video_engine.dart';
 import 'spike_runner.dart';
 
 /// The REEL-4 on-phone check of the clip store. It uses its own database and
-/// folder, so test clips never end up among the user's real ones. Temporary,
-/// like the rest of lib/spike.
+/// folder, so test clips never end up on the real calendar. They do share the
+/// gallery album. Temporary, like the rest of lib/spike.
 class StorageCheck {
   final _db = ClipDatabase(driftDatabase(name: 'storage_check'));
   final _gallery = const Gallery();

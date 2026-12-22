@@ -139,6 +139,7 @@ class VideoProbe {
     this.frameRate,
     this.videoMime,
     this.audioMime,
+    this.takenAt,
   });
 
   factory VideoProbe.fromMap(Map<Object?, Object?> m) => VideoProbe(
@@ -149,12 +150,23 @@ class VideoProbe {
     frameRate: (m['frameRate'] as num?)?.toDouble(),
     videoMime: m['videoMime'] as String?,
     audioMime: m['audioMime'] as String?,
+    takenAt: _takenAt(m['date'] as String?),
   );
+
+  /// Android gives `20261221T214500.000Z`. Files without a date often say
+  /// 1904 or 1970, the zero of their clock.
+  static DateTime? _takenAt(String? date) {
+    final parsed = date == null ? null : DateTime.tryParse(date);
+    return parsed == null || parsed.year < 2000 ? null : parsed.toLocal();
+  }
 
   final int durationMs;
   final int? width, height, rotation;
   final double? frameRate;
   final String? videoMime, audioMime;
+
+  /// When the video was recorded, in local time, if the file says.
+  final DateTime? takenAt;
 
   bool get hasAudio => audioMime != null;
 

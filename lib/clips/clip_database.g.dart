@@ -64,9 +64,9 @@ class $ClipsTable extends Clips with TableInfo<$ClipsTable, Clip> {
   late final GeneratedColumn<String> filmedAt = GeneratedColumn<String>(
     'filmed_at',
     aliasedName,
-    false,
+    true,
     type: DriftSqlType.string,
-    requiredDuringInsert: true,
+    requiredDuringInsert: false,
   );
   static const VerificationMeta _galleryUriMeta = const VerificationMeta(
     'galleryUri',
@@ -155,8 +155,6 @@ class $ClipsTable extends Clips with TableInfo<$ClipsTable, Clip> {
         _filmedAtMeta,
         filmedAt.isAcceptableOrUnknown(data['filmed_at']!, _filmedAtMeta),
       );
-    } else if (isInserting) {
-      context.missing(_filmedAtMeta);
     }
     if (data.containsKey('gallery_uri')) {
       context.handle(
@@ -216,7 +214,7 @@ class $ClipsTable extends Clips with TableInfo<$ClipsTable, Clip> {
       filmedAt: attachedDatabase.typeMapping.read(
         DriftSqlType.string,
         data['${effectivePrefix}filmed_at'],
-      )!,
+      ),
       galleryUri: attachedDatabase.typeMapping.read(
         DriftSqlType.string,
         data['${effectivePrefix}gallery_uri'],
@@ -254,7 +252,9 @@ class Clip extends DataClass implements Insertable<Clip> {
   /// Null when no thumbnail could be made.
   final String? thumbnailName;
   final ClipSource source;
-  final String filmedAt;
+
+  /// Null when an imported video doesn't say.
+  final String? filmedAt;
 
   /// The copy in the phone's gallery, or null when it couldn't be saved.
   final String? galleryUri;
@@ -266,7 +266,7 @@ class Clip extends DataClass implements Insertable<Clip> {
     required this.fileName,
     this.thumbnailName,
     required this.source,
-    required this.filmedAt,
+    this.filmedAt,
     this.galleryUri,
     required this.createdAt,
     required this.updatedAt,
@@ -287,7 +287,9 @@ class Clip extends DataClass implements Insertable<Clip> {
         $ClipsTable.$convertersource.toSql(source),
       );
     }
-    map['filmed_at'] = Variable<String>(filmedAt);
+    if (!nullToAbsent || filmedAt != null) {
+      map['filmed_at'] = Variable<String>(filmedAt);
+    }
     if (!nullToAbsent || galleryUri != null) {
       map['gallery_uri'] = Variable<String>(galleryUri);
     }
@@ -305,7 +307,9 @@ class Clip extends DataClass implements Insertable<Clip> {
           ? const Value.absent()
           : Value(thumbnailName),
       source: Value(source),
-      filmedAt: Value(filmedAt),
+      filmedAt: filmedAt == null && nullToAbsent
+          ? const Value.absent()
+          : Value(filmedAt),
       galleryUri: galleryUri == null && nullToAbsent
           ? const Value.absent()
           : Value(galleryUri),
@@ -329,7 +333,7 @@ class Clip extends DataClass implements Insertable<Clip> {
       source: $ClipsTable.$convertersource.fromJson(
         serializer.fromJson<String>(json['source']),
       ),
-      filmedAt: serializer.fromJson<String>(json['filmedAt']),
+      filmedAt: serializer.fromJson<String?>(json['filmedAt']),
       galleryUri: serializer.fromJson<String?>(json['galleryUri']),
       createdAt: serializer.fromJson<String>(json['createdAt']),
       updatedAt: serializer.fromJson<String>(json['updatedAt']),
@@ -348,7 +352,7 @@ class Clip extends DataClass implements Insertable<Clip> {
       'source': serializer.toJson<String>(
         $ClipsTable.$convertersource.toJson(source),
       ),
-      'filmedAt': serializer.toJson<String>(filmedAt),
+      'filmedAt': serializer.toJson<String?>(filmedAt),
       'galleryUri': serializer.toJson<String?>(galleryUri),
       'createdAt': serializer.toJson<String>(createdAt),
       'updatedAt': serializer.toJson<String>(updatedAt),
@@ -361,7 +365,7 @@ class Clip extends DataClass implements Insertable<Clip> {
     String? fileName,
     Value<String?> thumbnailName = const Value.absent(),
     ClipSource? source,
-    String? filmedAt,
+    Value<String?> filmedAt = const Value.absent(),
     Value<String?> galleryUri = const Value.absent(),
     String? createdAt,
     String? updatedAt,
@@ -373,7 +377,7 @@ class Clip extends DataClass implements Insertable<Clip> {
         ? thumbnailName.value
         : this.thumbnailName,
     source: source ?? this.source,
-    filmedAt: filmedAt ?? this.filmedAt,
+    filmedAt: filmedAt.present ? filmedAt.value : this.filmedAt,
     galleryUri: galleryUri.present ? galleryUri.value : this.galleryUri,
     createdAt: createdAt ?? this.createdAt,
     updatedAt: updatedAt ?? this.updatedAt,
@@ -445,7 +449,7 @@ class ClipsCompanion extends UpdateCompanion<Clip> {
   final Value<String> fileName;
   final Value<String?> thumbnailName;
   final Value<ClipSource> source;
-  final Value<String> filmedAt;
+  final Value<String?> filmedAt;
   final Value<String?> galleryUri;
   final Value<String> createdAt;
   final Value<String> updatedAt;
@@ -468,7 +472,7 @@ class ClipsCompanion extends UpdateCompanion<Clip> {
     required String fileName,
     this.thumbnailName = const Value.absent(),
     required ClipSource source,
-    required String filmedAt,
+    this.filmedAt = const Value.absent(),
     this.galleryUri = const Value.absent(),
     required String createdAt,
     required String updatedAt,
@@ -477,7 +481,6 @@ class ClipsCompanion extends UpdateCompanion<Clip> {
        shape = Value(shape),
        fileName = Value(fileName),
        source = Value(source),
-       filmedAt = Value(filmedAt),
        createdAt = Value(createdAt),
        updatedAt = Value(updatedAt);
   static Insertable<Clip> custom({
@@ -512,7 +515,7 @@ class ClipsCompanion extends UpdateCompanion<Clip> {
     Value<String>? fileName,
     Value<String?>? thumbnailName,
     Value<ClipSource>? source,
-    Value<String>? filmedAt,
+    Value<String?>? filmedAt,
     Value<String?>? galleryUri,
     Value<String>? createdAt,
     Value<String>? updatedAt,
@@ -607,7 +610,7 @@ typedef $$ClipsTableCreateCompanionBuilder = ClipsCompanion Function({
   required String fileName,
   Value<String?> thumbnailName,
   required ClipSource source,
-  required String filmedAt,
+  Value<String?> filmedAt,
   Value<String?> galleryUri,
   required String createdAt,
   required String updatedAt,
@@ -619,7 +622,7 @@ typedef $$ClipsTableUpdateCompanionBuilder = ClipsCompanion Function({
   Value<String> fileName,
   Value<String?> thumbnailName,
   Value<ClipSource> source,
-  Value<String> filmedAt,
+  Value<String?> filmedAt,
   Value<String?> galleryUri,
   Value<String> createdAt,
   Value<String> updatedAt,
@@ -811,7 +814,7 @@ class $$ClipsTableTableManager
                 Value<String> fileName = const Value.absent(),
                 Value<String?> thumbnailName = const Value.absent(),
                 Value<ClipSource> source = const Value.absent(),
-                Value<String> filmedAt = const Value.absent(),
+                Value<String?> filmedAt = const Value.absent(),
                 Value<String?> galleryUri = const Value.absent(),
                 Value<String> createdAt = const Value.absent(),
                 Value<String> updatedAt = const Value.absent(),
@@ -835,7 +838,7 @@ class $$ClipsTableTableManager
                 required String fileName,
                 Value<String?> thumbnailName = const Value.absent(),
                 required ClipSource source,
-                required String filmedAt,
+                Value<String?> filmedAt = const Value.absent(),
                 Value<String?> galleryUri = const Value.absent(),
                 required String createdAt,
                 required String updatedAt,

@@ -108,7 +108,7 @@ void main() {
     expect(store.thumbnailFile(clip)!.existsSync(), isTrue);
     expect(gallery.album, {clip.galleryUri: clip.fileName});
     expect(clip.source, ClipSource.camera);
-    expect(DateTime.parse(clip.filmedAt), DateTime(2026, 12, 21, 16, 42));
+    expect(DateTime.parse(clip.filmedAt!), DateTime(2026, 12, 21, 16, 42));
   });
 
   test('a second clip for a day replaces the first everywhere', () async {
@@ -178,6 +178,23 @@ void main() {
     expect(await store.forDay(day, portrait), isNull);
     expect(storedFiles(), unorderedEquals([kept.fileName, kept.thumbnailName]));
     expect(gallery.album.values, [kept.fileName]);
+  });
+
+  test('watching sends the clips again after each change', () async {
+    final days = store.watchAll(portrait).map((clips) => clips.keys.toList());
+    final seen = expectLater(
+      days,
+      emitsInOrder([
+        isEmpty,
+        ['2026-12-21'],
+        isEmpty,
+      ]),
+    );
+    await pumpEventQueue();
+    await save('first');
+    await pumpEventQueue();
+    await store.delete(day, portrait);
+    await seen;
   });
 
   test('deleting an empty day does nothing', () async {

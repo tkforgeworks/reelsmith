@@ -25,7 +25,9 @@ class Clips extends Table {
   /// Null when no thumbnail could be made.
   TextColumn get thumbnailName => text().nullable()();
   TextColumn get source => textEnum<ClipSource>()();
-  TextColumn get filmedAt => text()();
+
+  /// Null when an imported video doesn't say.
+  TextColumn get filmedAt => text().nullable()();
 
   /// The copy in the phone's gallery, or null when it couldn't be saved.
   TextColumn get galleryUri => text().nullable()();
