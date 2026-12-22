@@ -37,7 +37,7 @@ class StorageCheck {
   /// that clip's path.
   Future<String?> run(void Function(String) log) async {
     final store = await _open();
-    final checks = _Checks(log);
+    final checks = Checks(log);
     final today = DateTime.now();
     final yesterday = DateTime(today.year, today.month, today.day - 1);
     log('# REEL-4 clip storage report');
@@ -83,7 +83,7 @@ class StorageCheck {
   /// Saves one second of the video at [path] as today's clip.
   Future<String?> saveMine(String path, void Function(String) log) async {
     final store = await _open();
-    final checks = _Checks(log);
+    final checks = Checks(log);
     final today = DateTime.now();
     final old = await store.forDay(today, _shape);
     log('# REEL-4 report: my video saved to today');
@@ -102,7 +102,7 @@ class StorageCheck {
 
   Future<String?> deleteToday(void Function(String) log) async {
     final store = await _open();
-    final checks = _Checks(log);
+    final checks = Checks(log);
     final today = DateTime.now();
     log("# REEL-4 report: today's test clip deleted");
     final old = await store.forDay(today, _shape);
@@ -121,7 +121,7 @@ class StorageCheck {
     ClipStore store,
     int index,
     DateTime day,
-    _Checks checks,
+    Checks checks,
   ) async {
     final temp = await getTemporaryDirectory();
     final image = '${temp.path}/storage-card.png';
@@ -141,7 +141,7 @@ class StorageCheck {
     String path,
     DateTime day,
     ClipSource source,
-    _Checks checks,
+    Checks checks,
   ) async {
     final temp = await getTemporaryDirectory();
     final stamp = '${temp.path}/storage-stamp.png';
@@ -172,7 +172,7 @@ class StorageCheck {
     return result.clip;
   }
 
-  Future<void> _checkSaved(ClipStore store, Clip clip, _Checks checks) async {
+  Future<void> _checkSaved(ClipStore store, Clip clip, Checks checks) async {
     final uri = clip.galleryUri;
     checks
       ..that(
@@ -191,7 +191,7 @@ class StorageCheck {
       );
   }
 
-  Future<void> _checkGone(ClipStore store, Clip clip, _Checks checks) async {
+  Future<void> _checkGone(ClipStore store, Clip clip, Checks checks) async {
     final uri = clip.galleryUri;
     checks
       ..that('old video file is gone', !store.videoFile(clip).existsSync())
@@ -206,8 +206,9 @@ class StorageCheck {
   }
 }
 
-class _Checks {
-  _Checks(this.log);
+/// Counts and logs what a phone check looked at.
+class Checks {
+  Checks(this.log);
 
   final void Function(String) log;
   int _failed = 0;

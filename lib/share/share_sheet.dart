@@ -2,7 +2,7 @@ import 'package:share_plus/share_plus.dart';
 
 /// Opens Android's share sheet, so the user picks the app (email, chat,
 /// Drive). The REEL-3 test screen shares its report with it, and the finished
-/// video (REEL-8) will use [shareVideo].
+/// video (`lib/reel/`) uses [shareVideo].
 class ShareSheet {
   const ShareSheet._();
 

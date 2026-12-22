@@ -8,6 +8,8 @@ import '../app/dates.dart';
 import '../capture/capture.dart';
 import '../clips/clip_database.dart';
 import '../clips/clip_store.dart';
+import '../reel/make_video_screen.dart';
+import '../reel/reel_maker.dart';
 import '../spike/spike_screen.dart';
 import 'action_button.dart';
 import 'day_card.dart';
@@ -21,12 +23,14 @@ class HomeScreen extends StatefulWidget {
     super.key,
     required this.store,
     required this.capture,
+    required this.reelMaker,
     this.showChecks = false,
     this.now = DateTime.now,
   });
 
   final ClipStore store;
   final Capture capture;
+  final ReelMaker reelMaker;
 
   /// Whether the menu offers the on-phone checks.
   final bool showChecks;
@@ -111,6 +115,18 @@ class _HomeScreenState extends State<HomeScreen> {
     ),
   };
 
+  Future<void> _makeVideo(Map<String, Clip> clips) =>
+      Navigator.of(context).push(
+        MaterialPageRoute<void>(
+          builder: (_) => MakeVideoScreen(
+            maker: widget.reelMaker,
+            clips: clips,
+            shape: _shape,
+            today: _today,
+          ),
+        ),
+      );
+
   @override
   Widget build(BuildContext context) {
     final clips = _clips.value;
@@ -125,7 +141,10 @@ class _HomeScreenState extends State<HomeScreen> {
           ),
         ),
         actions: [
-          if (widget.showChecks) const _HomeMenu(),
+          _HomeMenu(
+            onMakeVideo: clips == null ? null : () => _makeVideo(clips),
+            showChecks: widget.showChecks,
+          ),
           const SizedBox(width: 8),
         ],
       ),
@@ -269,10 +288,13 @@ class _MonthHeader extends StatelessWidget {
   }
 }
 
-/// Make a video (REEL-8), Settings and About (REEL-9) join this menu when
-/// they exist.
+/// Settings and About (REEL-9) join this menu when they exist.
 class _HomeMenu extends StatelessWidget {
-  const _HomeMenu();
+  const _HomeMenu({required this.onMakeVideo, required this.showChecks});
+
+  /// Null until the clips have loaded.
+  final VoidCallback? onMakeVideo;
+  final bool showChecks;
 
   @override
   Widget build(BuildContext context) => PopupMenuButton<void>(
@@ -286,21 +308,33 @@ class _HomeMenu extends StatelessWidget {
       side: BorderSide(color: context.colors.outline),
     ),
     itemBuilder: (_) => [
-      PopupMenuItem(
-        onTap: () => Navigator.of(context)
-            .push(MaterialPageRoute<void>(builder: (_) => const SpikeScreen())),
-        child: Row(
-          children: [
-            HeroIcon(
-              HeroIcons.beaker,
-              size: 20,
-              color: context.colors.onSurfaceVariant,
-            ),
-            const SizedBox(width: 12),
-            Text('Phone checks', style: context.text.titleSmall),
-          ],
+      _item(context, HeroIcons.film, 'Make a video', onMakeVideo),
+      if (showChecks)
+        _item(
+          context,
+          HeroIcons.beaker,
+          'Phone checks',
+          () => Navigator.of(
+            context,
+          ).push(MaterialPageRoute<void>(builder: (_) => const SpikeScreen())),
         ),
-      ),
     ],
+  );
+
+  PopupMenuItem<void> _item(
+    BuildContext context,
+    HeroIcons icon,
+    String label,
+    VoidCallback? onTap,
+  ) => PopupMenuItem(
+    onTap: onTap,
+    enabled: onTap != null,
+    child: Row(
+      children: [
+        HeroIcon(icon, size: 20, color: context.colors.onSurfaceVariant),
+        const SizedBox(width: 12),
+        Text(label, style: context.text.titleSmall),
+      ],
+    ),
   );
 }

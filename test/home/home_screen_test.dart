@@ -11,6 +11,7 @@ import 'package:reelsmith/clips/clip_database.dart';
 import 'package:reelsmith/clips/clip_store.dart';
 import 'package:reelsmith/clips/gallery.dart';
 import 'package:reelsmith/home/home_screen.dart';
+import 'package:reelsmith/reel/reel_maker.dart';
 import 'package:reelsmith/video/video_engine.dart';
 
 class FakeGallery implements Gallery {
@@ -18,6 +19,7 @@ class FakeGallery implements Gallery {
   Future<String> saveVideo({
     required String path,
     required String name,
+    String album = Gallery.clipsAlbum,
   }) async => 'content://$name';
 
   @override
@@ -132,12 +134,20 @@ void main() {
           .into(db.clips)
           .insert(testClip(day, filmedAt: day.add(const Duration(hours: 9))));
     }
+    final store = RowStore(db);
     await tester.pumpWidget(
       MaterialApp(
         theme: reelsmithTheme(),
         home: HomeScreen(
-          store: RowStore(db),
+          store: store,
           capture: capture,
+          reelMaker: ReelMaker(
+            store: store,
+            engine: const VideoEngine(),
+            gallery: FakeGallery(),
+            folder: Directory('nowhere'),
+            keepScreenOn: (_) async {},
+          ),
           showChecks: showChecks,
           now: () => now,
         ),
@@ -334,13 +344,32 @@ void main() {
     tester,
   ) async {
     await open(tester);
-    expect(find.byTooltip('More options'), findsNothing);
+    await tester.tap(find.byTooltip('More options'));
+    await tester.pumpAndSettle();
+    expect(find.text('Make a video'), findsOneWidget);
+    expect(find.text('Phone checks'), findsNothing);
 
     await tester.pumpWidget(const SizedBox());
     await open(tester, showChecks: true);
     await tester.tap(find.byTooltip('More options'));
     await tester.pumpAndSettle();
     expect(find.text('Phone checks'), findsOneWidget);
+  });
+
+  testWidgets('a video can be made of the clips on the calendar', (
+    tester,
+  ) async {
+    await open(
+      tester,
+      filmed: [DateTime(2026, 12, 18), DateTime(2026, 12, 19)],
+    );
+
+    await tester.tap(find.byTooltip('More options'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Make a video'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Make a 2-second video'), findsOneWidget);
   });
 
   testWidgets('fits a small phone with large text', (tester) async {

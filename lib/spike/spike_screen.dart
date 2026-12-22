@@ -6,11 +6,12 @@ import 'package:image_picker/image_picker.dart';
 import 'package:video_player/video_player.dart';
 
 import '../share/share_sheet.dart';
+import 'reel_check.dart';
 import 'spike_runner.dart';
 import 'storage_check.dart';
 
-/// Checks to run on a real phone: the video engine (REEL-3) and clip storage
-/// (REEL-4), with a report to share. Opened from the home menu, in release
+/// Checks to run on a real phone: the video engine (REEL-3), clip storage
+/// (REEL-4) and a year of clips in one video (REEL-8), with a report to share. Opened from the home menu, in release
 /// candidates and debug builds only.
 class SpikeScreen extends StatefulWidget {
   const SpikeScreen({super.key});
@@ -61,17 +62,18 @@ class _SpikeScreenState extends State<SpikeScreen> {
     });
   }
 
-  /// Runs one REEL-4 storage step and plays the clip it ended with, if any.
-  Future<void> _runStorage(
-    Future<String?> Function(void Function(String) log) step,
-  ) async {
+  /// Runs one step for [ticket] and plays the clip it ended with, if any.
+  Future<void> _runStep(
+    Future<String?> Function(void Function(String) log) step, {
+    String ticket = 'REEL-4',
+  }) async {
     await _player?.dispose();
     setState(() {
       _player = null;
       _runner = null;
       _lines.clear();
       _running = true;
-      _ticket = 'REEL-4';
+      _ticket = ticket;
     });
     VideoPlayerController? player;
     try {
@@ -93,7 +95,7 @@ class _SpikeScreenState extends State<SpikeScreen> {
   Future<void> _saveMine() async {
     final picked = await ImagePicker().pickVideo(source: ImageSource.gallery);
     if (picked == null) return;
-    await _runStorage((log) => _storage.saveMine(picked.path, log));
+    await _runStep((log) => _storage.saveMine(picked.path, log));
   }
 
   String get _report => _lines.join('\n');
@@ -176,9 +178,7 @@ class _SpikeScreenState extends State<SpikeScreen> {
                 runSpacing: 8,
                 children: [
                   FilledButton(
-                    onPressed: _running
-                        ? null
-                        : () => _runStorage(_storage.run),
+                    onPressed: _running ? null : () => _runStep(_storage.run),
                     child: const Text('Check clip storage'),
                   ),
                   OutlinedButton(
@@ -188,8 +188,14 @@ class _SpikeScreenState extends State<SpikeScreen> {
                   OutlinedButton(
                     onPressed: _running
                         ? null
-                        : () => _runStorage(_storage.deleteToday),
+                        : () => _runStep(_storage.deleteToday),
                     child: const Text('Delete today'),
+                  ),
+                  FilledButton(
+                    onPressed: _running
+                        ? null
+                        : () => _runStep(ReelCheck().run, ticket: 'REEL-8'),
+                    child: const Text('Join a year of clips'),
                   ),
                 ],
               ),
@@ -213,7 +219,7 @@ class _SpikeScreenState extends State<SpikeScreen> {
                 child: SelectableText(
                   _lines.isEmpty
                       ? 'Top row: the video engine. Below it: saving, '
-                            'replacing and deleting a clip.'
+                            'replacing and deleting a clip, and joining 365.'
                       : _lines.join('\n'),
                   style: const TextStyle(fontFamily: 'monospace', fontSize: 12),
                 ),

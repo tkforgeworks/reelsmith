@@ -85,6 +85,15 @@ class VideoEngine {
     'output': output,
   });
 
+  /// How far the running export is, from 0 to 1, or null if that isn't known.
+  Future<double?> progress() => _channel.invokeMethod<double>('progress');
+
+  /// Stops the running export, if any, and removes its unfinished file. The
+  /// stopped call throws a [PlatformException] with code [cancelled].
+  Future<void> cancel() => _channel.invokeMethod<void>('cancel');
+
+  static const cancelled = 'CANCELLED';
+
   Future<ExportInfo> _export(String method, Map<String, Object?> args) async =>
       ExportInfo.fromMap(await _invoke<Map<Object?, Object?>>(method, args));
 
