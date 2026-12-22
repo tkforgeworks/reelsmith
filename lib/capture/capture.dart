@@ -248,28 +248,24 @@ class _FrameFolder {
   final String _video;
   final Directory _temp;
   late final Future<Directory> _folder = _temp.createTemp('strip');
-  bool _used = false, _deleted = false;
+  bool _used = false;
 
-  Future<ImageProvider?> read(int timeMs, {required bool exact}) async {
-    if (_deleted) return null;
+  Future<ImageProvider> read(int timeMs, {required bool exact}) async {
     _used = true;
-    try {
-      final file = File('${(await _folder).path}/$timeMs.jpg');
-      await _engine.thumbnail(
-        source: _video,
-        output: file.path,
-        timeMs: timeMs,
-        exact: exact,
-        maxSize: 192,
-      );
-      return FileImage(file);
-    } on Exception {
-      return null;
-    }
+    // Images are cached by name, so the exact frame needs one of its own.
+    final name = '$timeMs${exact ? '-exact' : ''}.jpg';
+    final file = File('${(await _folder).path}/$name');
+    await _engine.thumbnail(
+      source: _video,
+      output: file.path,
+      timeMs: timeMs,
+      exact: exact,
+      maxSize: 192,
+    );
+    return FileImage(file);
   }
 
   Future<void> delete() async {
-    _deleted = true;
     if (!_used) return;
     try {
       await (await _folder).delete(recursive: true);

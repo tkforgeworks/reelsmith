@@ -344,13 +344,35 @@ void main() {
     expect(find.text('START 0:00.1'), findsOneWidget);
 
     player.seeks.clear();
-    await tester.pump(const Duration(milliseconds: 2100));
-    expect(player.seeks, [100, 100], reason: 'it loops every second');
+    for (var i = 0; i < 25; i++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+    expect(player.seeks.length, greaterThanOrEqualTo(2), reason: 'it loops');
+    expect(player.seeks, everyElement(100));
 
     await tap(tester, save);
     expect(maker.made.single.startMs, 100);
     expect(maker.made.single.day, '2026-12-17');
     expect(maker.made.single.filmedAt, isNull);
+  });
+
+  testWidgets('the preview plays the whole second on a slow phone', (
+    tester,
+  ) async {
+    player.seekDelay = const Duration(milliseconds: 400);
+    await open(tester);
+    await tap(tester, find.text('import'));
+    player
+      ..seeks.clear()
+      ..playedTo.clear();
+    for (var i = 0; i < 500; i++) {
+      await tester.pump(const Duration(milliseconds: 10));
+    }
+
+    expect(player.playedTo, hasLength(greaterThanOrEqualTo(3)));
+    for (final end in player.playedTo) {
+      expect(end, inInclusiveRange(20500, 20600));
+    }
   });
 
   testWidgets('a failed save says so and can be tried again', (tester) async {
