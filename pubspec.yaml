@@ -11,6 +11,7 @@ environment:
   sdk: ^3.13.4
 
 dependencies:
+  camera: ^0.12.2
   device_info_plus: ^13.3.0
   drift: ^2.36.0
   drift_flutter: ^0.3.1

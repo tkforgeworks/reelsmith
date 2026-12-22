@@ -25,3 +25,19 @@ ThemeData reelsmithTheme() {
         .copyWith(textTertiary: const Color(0xFF596163)),
   );
 }
+
+/// The dark theme of the screens built around a picture: the camera and
+/// picking the second. Filled buttons keep the light theme's colour.
+ThemeData captureTheme() {
+  final light = forgeColorScheme(seed: _seed);
+  return forgeTheme(
+    seed: _seed,
+    brightness: Brightness.dark,
+    colorScheme: forgeColorScheme(seed: _seed, brightness: Brightness.dark)
+        .copyWith(
+          primary: light.primary,
+          onPrimary: light.onPrimary,
+          onSurface: const Color(0xFFFFFFFF),
+        ),
+  );
+}

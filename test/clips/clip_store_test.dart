@@ -39,6 +39,8 @@ class FakeEngine extends VideoEngine {
   Future<void> thumbnail({
     required String source,
     required String output,
+    int timeMs = 0,
+    bool exact = false,
     int maxSize = 480,
   }) async {
     if (broken) throw PlatformException(code: 'BAD_CALL');

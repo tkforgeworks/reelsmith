@@ -6,6 +6,7 @@ import 'package:flutter/painting.dart';
 import 'package:flutter/services.dart';
 import 'package:path_provider/path_provider.dart';
 
+import '../clips/clip_database.dart';
 import '../clips/date_stamp.dart';
 import '../video/video_engine.dart';
 
@@ -94,7 +95,7 @@ class SpikeRunner {
     }
 
     _log(
-      '\n## Normalise: 1 s, ${VideoEngine.width}x${VideoEngine.height}, '
+      '\n## Normalise: 1 s, portrait and one landscape, '
       'max ${VideoEngine.fps} fps, stamp overlay, H.264 + AAC 48 kHz stereo',
     );
     final segments = <String>[];
@@ -116,6 +117,8 @@ class SpikeRunner {
           source: source,
           startMs: middleSecondMs(probe.durationMs),
           stampPng: stamp,
+          width: ClipShape.portrait.width,
+          height: ClipShape.portrait.height,
           output: segment,
         ),
       );
@@ -127,6 +130,29 @@ class SpikeRunner {
       );
       if (result.videoEncoder != null) encoders.add(result.videoEncoder!);
     }
+    // Not joined to the others: one video only ever has one shape.
+    final landscape = '${dir.path}/landscape.mp4';
+    final wide = await _step(
+      'landscape segment',
+      () => engine.normalise(
+        source: inputs.first,
+        startMs: 0,
+        stampPng: '${dir.path}/stamp0.png',
+        width: ClipShape.landscape.width,
+        height: ClipShape.landscape.height,
+        output: landscape,
+      ),
+    );
+    problems.addAll(
+      wide == null
+          ? ['the landscape segment failed']
+          : segmentProblems(
+              'landscape segment',
+              wide,
+              await engine.probe(landscape),
+              shape: ClipShape.landscape,
+            ),
+    );
     if (segments.length != inputs.length) {
       _log(
         '\nRESULT: FAIL, ${inputs.length - segments.length} segment(s) failed',
@@ -197,10 +223,15 @@ class SpikeRunner {
 }
 
 /// What's wrong with a segment, if anything: every segment must show as one
-/// second of 1080x1920 H.264 with 48 kHz stereo AAC, so they join cleanly.
+/// second of H.264 in the size of its [shape] with 48 kHz stereo AAC, so they join cleanly.
 /// The size comes from the probe, which knows about the rotate flag.
-List<String> segmentProblems(String name, ExportInfo r, VideoProbe p) => [
-  ...sizeProblems(name, p),
+List<String> segmentProblems(
+  String name,
+  ExportInfo r,
+  VideoProbe p, {
+  ClipShape shape = ClipShape.portrait,
+}) => [
+  ...sizeProblems(name, p, shape),
   if ((r.durationMs - 1000).abs() > 100) '$name lasts ${r.durationMs} ms',
   if (r.frames > VideoEngine.fps) '$name has ${r.frames} frames',
   if (r.videoMime != 'video/avc') '$name video is ${r.videoMime}',
@@ -217,16 +248,15 @@ List<String> joinProblems(
   int segments,
   int segmentFrames,
 ) => [
-  ...sizeProblems('joined video', p),
+  ...sizeProblems('joined video', p, ClipShape.portrait),
   if ((r.durationMs - segments * 1000).abs() > 100 * segments)
     'joined video lasts ${r.durationMs} ms, expected ${segments * 1000}',
   if (r.frames != segmentFrames)
     'joined video has ${r.frames} frames, segments had $segmentFrames',
 ];
 
-List<String> sizeProblems(String name, VideoProbe p) => [
-  if (p.displayWidth != VideoEngine.width ||
-      p.displayHeight != VideoEngine.height)
+List<String> sizeProblems(String name, VideoProbe p, ClipShape shape) => [
+  if (p.displayWidth != shape.width || p.displayHeight != shape.height)
     '$name shows as ${p.displayWidth}x${p.displayHeight}',
 ];
 

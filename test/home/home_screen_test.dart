@@ -4,11 +4,10 @@ import 'package:drift/drift.dart'
     show BooleanExpressionOperators, DatabaseConnection;
 import 'package:drift/native.dart';
 import 'package:flutter/material.dart' hide Clip;
-import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:reelsmith/app/theme.dart';
+import 'package:reelsmith/capture/capture.dart';
 import 'package:reelsmith/clips/clip_database.dart';
-import 'package:reelsmith/clips/clip_maker.dart';
 import 'package:reelsmith/clips/clip_store.dart';
 import 'package:reelsmith/clips/gallery.dart';
 import 'package:reelsmith/home/home_screen.dart';
@@ -51,28 +50,37 @@ class RowStore extends ClipStore {
   }
 }
 
-/// Records what it was asked to make and stores a row for it.
-class FakeMaker implements ClipMaker {
-  FakeMaker(this.db);
+/// Records what it was asked for and stores a row for it.
+class FakeCapture implements Capture {
+  FakeCapture(this.db);
 
   final ClipDatabase db;
-  final made = <(String, ClipSource)>[];
-  Exception? error;
+  final asked = <(String, ClipSource)>[];
+  bool backsOut = false;
 
   @override
-  Future<SaveResult> make({
-    required String video,
+  Future<void> film(
+    BuildContext context, {
     required DateTime day,
     required ClipShape shape,
-    required ClipSource source,
-    int? startMs,
-    DateTime? filmedAt,
-  }) async {
-    if (error case final error?) throw error;
-    made.add((dayKey(day), source));
-    final clip = testClip(day, source: source, filmedAt: filmedAt);
+  }) => _add(day, ClipSource.camera);
+
+  @override
+  Future<void> import(
+    BuildContext context, {
+    required DateTime day,
+    required ClipShape shape,
+  }) => _add(day, ClipSource.gallery);
+
+  Future<void> _add(DateTime day, ClipSource source) async {
+    asked.add((dayKey(day), source));
+    if (backsOut) return;
+    final clip = testClip(
+      day,
+      source: source,
+      filmedAt: day.add(const Duration(hours: 16, minutes: 42)),
+    );
     await db.into(db.clips).insertOnConflictUpdate(clip);
-    return SaveResult(clip, const []);
   }
 }
 
@@ -93,9 +101,8 @@ Clip testClip(
 
 void main() {
   late ClipDatabase db;
-  late FakeMaker maker;
+  late FakeCapture capture;
   late DateTime now;
-  late String? picked;
 
   final today = DateTime(2026, 12, 20);
 
@@ -106,9 +113,8 @@ void main() {
         closeStreamsSynchronously: true,
       ),
     );
-    maker = FakeMaker(db);
+    capture = FakeCapture(db);
     now = DateTime(2026, 12, 20, 16, 42);
-    picked = 'video.mp4';
   });
 
   tearDown(() => db.close());
@@ -131,10 +137,9 @@ void main() {
         theme: reelsmithTheme(),
         home: HomeScreen(
           store: RowStore(db),
-          maker: maker,
+          capture: capture,
           showChecks: showChecks,
           now: () => now,
-          pickVideo: (_) async => picked,
         ),
       ),
     );
@@ -178,8 +183,7 @@ void main() {
     await tester.tap(find.text('Film today'));
     await tester.pumpAndSettle();
 
-    expect(maker.made, [('2026-12-20', ClipSource.camera)]);
-    expect(find.text('Saving your clip…'), findsNothing);
+    expect(capture.asked, [('2026-12-20', ClipSource.camera)]);
     expect(find.text('Filmed 4:42 PM. Tap to see it.'), findsOneWidget);
     expect(find.text('Film today'), findsNothing);
   });
@@ -196,31 +200,20 @@ void main() {
 
     await tester.tap(find.text('Add clip for this day'));
     await tester.pumpAndSettle();
-    expect(maker.made, [('2026-12-17', ClipSource.gallery)]);
+    expect(capture.asked, [('2026-12-17', ClipSource.gallery)]);
     expect(day('17 December, filmed'), findsOneWidget);
     expect(find.text('Film today'), findsOneWidget);
   });
 
   testWidgets('backing out of the camera changes nothing', (tester) async {
-    picked = null;
+    capture.backsOut = true;
     await open(tester);
 
     await tester.tap(find.text('Film today'));
     await tester.pumpAndSettle();
 
-    expect(maker.made, isEmpty);
+    expect(capture.asked, hasLength(1));
     expect(find.text('Film today'), findsOneWidget);
-  });
-
-  testWidgets('a clip that fails to save says so', (tester) async {
-    await open(tester);
-    maker.error = PlatformException(code: 'DECODER_INIT_FAILED');
-
-    await tester.tap(find.text('Film today'));
-    await tester.pumpAndSettle();
-
-    expect(find.textContaining("Couldn't save the clip"), findsOneWidget);
-    expect(find.text('Saving your clip…'), findsNothing);
   });
 
   testWidgets('future days and the next month are out of reach', (
@@ -269,17 +262,31 @@ void main() {
     expect(find.text('Replace'), findsNothing);
   });
 
-  testWidgets('replacing goes through the gallery', (tester) async {
-    await open(tester, filmed: [DateTime(2026, 12, 19)]);
+  testWidgets(
+    'a past day is replaced from the gallery, today by filming again',
+    (tester) async {
+      await open(tester, filmed: [DateTime(2026, 12, 19)]);
 
-    await tester.tap(day('19 December, filmed'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Replace'));
-    await tester.pumpAndSettle();
+      await tester.tap(day('19 December, filmed'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Replace'));
+      await tester.pumpAndSettle();
 
-    expect(maker.made, [('2026-12-19', ClipSource.gallery)]);
-    expect(find.text('Replace'), findsNothing);
-  });
+      expect(capture.asked, [('2026-12-19', ClipSource.gallery)]);
+      expect(find.text('Replace'), findsNothing);
+
+      await tester.tap(find.text('Film today'));
+      await tester.pumpAndSettle();
+      await tester.tap(day('20 December, today, filmed'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Replace'));
+      await tester.pumpAndSettle();
+      expect(capture.asked.skip(1), [
+        ('2026-12-20', ClipSource.camera),
+        ('2026-12-20', ClipSource.camera),
+      ]);
+    },
+  );
 
   testWidgets('deleting asks first, then empties the day', (tester) async {
     await open(

@@ -152,6 +152,8 @@ class StorageCheck {
       source: path,
       startMs: middleSecondMs(probe.durationMs),
       stampPng: stamp,
+      width: _shape.width,
+      height: _shape.height,
       output: segment,
     );
     final clock = Stopwatch()..start();

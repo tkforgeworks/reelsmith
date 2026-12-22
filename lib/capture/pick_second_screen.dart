@@ -1,0 +1,381 @@
+import 'dart:async';
+import 'dart:io';
+import 'dart:math' as math;
+
+import 'package:flutter/material.dart';
+import 'package:forge_ui/forge_ui.dart';
+import 'package:heroicons/heroicons.dart';
+import 'package:video_player/video_player.dart';
+
+import '../app/reel_progress.dart';
+import '../app/theme.dart';
+import '../clips/clip_database.dart' show ClipShape;
+import '../clips/date_stamp.dart';
+import '../home/sound_toggle.dart';
+import '../video/video_engine.dart';
+import 'film_strip.dart';
+
+/// Gets the frame of a video at a moment, or null if it can't be read.
+typedef FrameReader = Future<ImageProvider?> Function(
+  int timeMs, {
+  required bool exact,
+});
+
+/// Picks which second of [video] to keep, with that second playing in a loop.
+/// Pops true once it's saved.
+class PickSecondScreen extends StatefulWidget {
+  const PickSecondScreen({
+    super.key,
+    required this.video,
+    required this.durationMs,
+    required this.day,
+    required this.shape,
+    required this.readFrame,
+    required this.onSave,
+  });
+
+  final File video;
+  final int durationMs;
+  final DateTime day;
+  final ClipShape shape;
+  final FrameReader readFrame;
+
+  /// Saves the second from `startMs`. Returns what went wrong, or null.
+  final Future<String?> Function(int startMs) onSave;
+
+  @override
+  State<PickSecondScreen> createState() => _PickSecondScreenState();
+}
+
+class _PickSecondScreenState extends State<PickSecondScreen> {
+  late final _player = VideoPlayerController.file(
+    widget.video,
+    videoPlayerOptions: VideoPlayerOptions(mixWithOthers: true),
+  );
+  late final AppLifecycleListener _lifecycle;
+  late final int _lastStartMs = math.max(0, widget.durationMs - 1000);
+  late int _startMs = middleSecondMs(widget.durationMs);
+
+  /// One frame per second, within reason.
+  late final _frames = List<ImageProvider?>.filled(
+    (widget.durationMs / 1000).ceil().clamp(8, 40),
+    null,
+  );
+
+  Timer? _loop;
+  bool _ready = false, _failed = false, _muted = true;
+  bool _dragging = false, _hidden = false, _saving = false;
+  bool _seeking = false;
+  String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    _lifecycle = AppLifecycleListener(
+      onHide: () {
+        _hidden = true;
+        _stop();
+      },
+      onShow: () {
+        _hidden = false;
+        _play();
+      },
+    );
+    unawaited(_start());
+    unawaited(_readFrames());
+  }
+
+  Future<void> _start() async {
+    try {
+      await _player.initialize();
+      // Without this, reaching the end of the video stops the player.
+      await _player.setLooping(true);
+      await _player.setVolume(0);
+      if (!mounted) return;
+      setState(() => _ready = true);
+      _play();
+    } catch (_) {
+      if (mounted) setState(() => _failed = true);
+    }
+  }
+
+  Future<void> _readFrames() async {
+    final frameMs = widget.durationMs / _frames.length;
+    for (var i = 0; i < _frames.length; i++) {
+      final frame = await widget.readFrame(
+        ((i + 0.5) * frameMs).round(),
+        // Key frames are about a second apart: too few for a short video.
+        exact: frameMs < 1000,
+      );
+      if (!mounted) return;
+      setState(() => _frames[i] = frame);
+    }
+  }
+
+  /// Plays the kept second, over and over.
+  void _play() {
+    _loop?.cancel();
+    if (!mounted || !_ready || _dragging || _hidden || _saving) return;
+    unawaited(_player.seekTo(Duration(milliseconds: _startMs)));
+    unawaited(_player.play());
+    _loop = Timer(const Duration(seconds: 1), _play);
+  }
+
+  void _stop() {
+    _loop?.cancel();
+    if (_ready) unawaited(_player.pause());
+  }
+
+  void _setDragging(bool dragging) {
+    _dragging = dragging;
+    dragging ? _stop() : _play();
+  }
+
+  void _move(int startMs) {
+    setState(() => _startMs = startMs.clamp(0, _lastStartMs));
+    _dragging ? unawaited(_showStart()) : _play();
+  }
+
+  /// Shows the frame under the finger. Moves made while the player is still
+  /// seeking are skipped, except the last one.
+  Future<void> _showStart() async {
+    if (_seeking || !_ready) return;
+    _seeking = true;
+    var shown = -1;
+    while (mounted && _dragging && shown != _startMs) {
+      shown = _startMs;
+      await _player.seekTo(Duration(milliseconds: shown));
+    }
+    _seeking = false;
+  }
+
+  void _toggleSound() {
+    setState(() => _muted = !_muted);
+    unawaited(_player.setVolume(_muted ? 0 : 1));
+  }
+
+  Future<void> _save() async {
+    setState(() {
+      _saving = true;
+      _error = null;
+    });
+    _stop();
+    final error = await widget.onSave(_startMs);
+    if (!mounted) return;
+    if (error == null) {
+      Navigator.of(context).pop(true);
+      return;
+    }
+    setState(() {
+      _saving = false;
+      _error = error;
+    });
+    _play();
+  }
+
+  @override
+  void dispose() {
+    _loop?.cancel();
+    _lifecycle.dispose();
+    unawaited(_player.dispose());
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => Theme(
+    data: captureTheme(),
+    child: PopScope(
+      canPop: !_saving,
+      child: Builder(builder: _screen),
+    ),
+  );
+
+  Widget _screen(BuildContext context) => Scaffold(
+    appBar: AppBar(
+      toolbarHeight: 64,
+      titleSpacing: 4,
+      leading: IconButton(
+        tooltip: 'Back',
+        onPressed: _saving ? null : () => Navigator.of(context).maybePop(),
+        icon: const HeroIcon(HeroIcons.arrowLeft),
+      ),
+      title: Text(
+        'Pick the second',
+        style: ForgeType.ui(
+          size: 20,
+          weight: FontWeight.w600,
+          color: context.colors.onSurface,
+        ),
+      ),
+    ),
+    body: SafeArea(
+      top: false,
+      child: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 480),
+          child: Column(
+            children: [
+              Expanded(
+                child: LayoutBuilder(
+                  builder: (context, constraints) => SingleChildScrollView(
+                    padding: const EdgeInsets.symmetric(horizontal: 17),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        ConstrainedBox(
+                          constraints: BoxConstraints(
+                            // Leaves room for the strip below it.
+                            maxHeight: (constraints.maxHeight - 190).clamp(
+                              180,
+                              480,
+                            ),
+                          ),
+                          child: Center(child: _preview(context)),
+                        ),
+                        const SizedBox(height: 14),
+                        ..._strip(context),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(17, 12, 17, 24),
+                child: _footer(context),
+              ),
+            ],
+          ),
+        ),
+      ),
+    ),
+  );
+
+  Widget _preview(BuildContext context) => AspectRatio(
+    aspectRatio: widget.shape.aspectRatio,
+    child: ClipRRect(
+      borderRadius: BorderRadius.circular(ForgeRadii.card),
+      child: ColoredBox(
+        color: context.colors.surfaceContainerHighest,
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            if (_ready)
+              // Cropped the way the saved clip will be.
+              FittedBox(
+                fit: BoxFit.cover,
+                clipBehavior: Clip.hardEdge,
+                child: SizedBox.fromSize(
+                  size: _player.value.size,
+                  child: VideoPlayer(_player),
+                ),
+              ),
+            if (_ready) SoundToggle(muted: _muted, onTap: _toggleSound),
+            if (_failed)
+              Center(
+                child: Padding(
+                  padding: const EdgeInsets.all(12),
+                  child: Text(
+                    'This video can’t be played here, but you can still try '
+                    'to save it.',
+                    textAlign: TextAlign.center,
+                    style: context.text.bodyMedium,
+                  ),
+                ),
+              ),
+            Positioned(
+              right: 8,
+              bottom: 8,
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
+                decoration: BoxDecoration(
+                  color: context.colors.surface,
+                  borderRadius: BorderRadius.circular(ForgeRadii.tag),
+                ),
+                child: Text(
+                  stampText(widget.day),
+                  style: ForgeType.mono(
+                    size: 11,
+                    letterSpacing: 0,
+                    color: context.colors.onSurface,
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    ),
+  );
+
+  List<Widget> _strip(BuildContext context) {
+    final quiet = context.colors.onSurfaceVariant;
+    Widget step(HeroIcons icon, String tooltip, int ms) => IconButton(
+      tooltip: tooltip,
+      onPressed: _saving ? null : () => _move(_startMs + ms),
+      icon: HeroIcon(icon, size: 20),
+    );
+    return [
+      Wrap(
+        alignment: WrapAlignment.spaceBetween,
+        spacing: 12,
+        children: [
+          ForgeMonoLabel('Looping preview', size: 12, color: quiet),
+          ForgeMonoLabel(
+            'Start ${clock(_startMs, tenths: true)}',
+            size: 12,
+            color: context.colors.onPrimaryContainer,
+          ),
+        ],
+      ),
+      const SizedBox(height: 14),
+      IgnorePointer(
+        ignoring: _saving,
+        child: FilmStrip(
+          durationMs: widget.durationMs,
+          startMs: _startMs,
+          frames: _frames,
+          onChanged: _move,
+          onDragging: _setDragging,
+        ),
+      ),
+      const SizedBox(height: 6),
+      Row(
+        children: [
+          ForgeMonoLabel('0:00', size: 12, color: quiet),
+          const Spacer(),
+          step(HeroIcons.chevronLeft, 'A little earlier', -100),
+          step(HeroIcons.chevronRight, 'A little later', 100),
+          const Spacer(),
+          ForgeMonoLabel(clock(widget.durationMs), size: 12, color: quiet),
+        ],
+      ),
+    ];
+  }
+
+  Widget _footer(BuildContext context) {
+    final error = _error;
+    if (_saving) return const ReelProgress(label: 'Saving your clip…');
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (error != null) ...[
+          Text(
+            error,
+            maxLines: 4,
+            overflow: TextOverflow.ellipsis,
+            style: ForgeType.ui(color: context.colors.error),
+          ),
+          const SizedBox(height: 12),
+        ],
+        FilledButton(
+          style: FilledButton.styleFrom(
+            minimumSize: const Size.fromHeight(48),
+            textStyle: context.text.labelLarge?.copyWith(fontSize: 15),
+          ),
+          onPressed: _save,
+          child: const Text('Save this second'),
+        ),
+      ],
+    );
+  }
+}

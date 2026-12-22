@@ -3,7 +3,17 @@ import 'package:drift/drift.dart';
 part 'clip_database.g.dart';
 
 /// The shape of a clip's frame. A video joins clips of one shape only.
-enum ClipShape { portrait, landscape }
+enum ClipShape {
+  portrait(1080, 1920),
+  landscape(1920, 1080);
+
+  const ClipShape(this.width, this.height);
+
+  /// Frame size of a finished clip, in pixels.
+  final int width, height;
+
+  double get aspectRatio => width / height;
+}
 
 /// Where a clip came from: filmed in the app or imported from the gallery.
 enum ClipSource { camera, gallery }
