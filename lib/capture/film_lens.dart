@@ -3,27 +3,34 @@ import 'dart:math' as math;
 /// Where each moment of a video sits on the film strip.
 ///
 /// The start and end of the video are pinned to the ends of the strip and the
-/// kept second has a fixed, thumb-sized width. Around it the film is stretched
-/// and further away it's squeezed, like under a magnifying lens. The window
-/// moves evenly along the strip, so it stays under the finger that drags it.
+/// kept second has the same width in every video. Around it the film is
+/// stretched and further away it's squeezed, like under a magnifying lens. The
+/// window moves evenly along the strip, so it stays under the finger that drags
+/// it.
 class FilmLens {
+  /// [room] is the width there is for the strip. A video too short to fill it
+  /// gets a shorter strip.
   FilmLens({
-    required this.width,
+    required double room,
     required this.durationMs,
     required this.startMs,
-  }) : windowWidth = durationMs <= 1000
-           ? width
-           : math.max(minWindow, width * 1000 / durationMs);
+  }) : _toScale = durationMs / 1000 * windowWidth <= room,
+       width = math.min(
+         room,
+         math.max(windowWidth, durationMs / 1000 * windowWidth),
+       );
 
-  static const minWindow = 56.0;
+  static const windowWidth = 80.0;
 
   /// How far the stretched part reaches from the window, in seconds.
-  static const _reach = 2.0;
+  static const _reach = 1.0;
 
   final double width;
   final int durationMs;
   final int startMs;
-  final double windowWidth;
+
+  /// Whether the whole strip is at the window's scale, without a lens.
+  final bool _toScale;
 
   int get lastStartMs => math.max(0, durationMs - 1000);
 
@@ -58,8 +65,7 @@ class FilmLens {
 
   double _stretched(double ms) {
     final s = ms / 1000;
-    // A short video fits without a lens.
-    if (windowWidth > minWindow) return s;
+    if (_toScale) return s;
     // Picks the squeeze so that film leaves the window at the window's scale.
     final squeezed = math.max(
       0.005,

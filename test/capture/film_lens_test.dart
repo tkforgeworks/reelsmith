@@ -4,7 +4,7 @@ import 'package:reelsmith/capture/film_strip.dart';
 
 void main() {
   FilmLens lens(int durationMs, int startMs, {double width = 356}) =>
-      FilmLens(width: width, durationMs: durationMs, startMs: startMs);
+      FilmLens(room: width, durationMs: durationMs, startMs: startMs);
 
   test('the ends stay pinned and the film never runs backwards', () {
     for (final duration in [1000, 1500, 4000, 7000, 40000, 300000]) {
@@ -15,7 +15,7 @@ void main() {
           final xs = [for (var i = 0; i <= 200; i++) l.xOf(duration * i / 200)];
           final reason = '$duration ms from $start, $width wide';
           expect(xs.first, closeTo(0, 0.01), reason: reason);
-          expect(xs.last, closeTo(width, 0.01), reason: reason);
+          expect(xs.last, closeTo(l.width, 0.01), reason: reason);
           for (var i = 1; i < xs.length; i++) {
             expect(xs[i], greaterThanOrEqualTo(xs[i - 1]), reason: reason);
           }
@@ -24,11 +24,11 @@ void main() {
     }
   });
 
-  test('the kept second is thumb-sized however long the video is', () {
-    for (final duration in [10000, 40000, 300000]) {
-      final l = lens(duration, 3000);
-      expect(l.windowWidth, 56);
-      expect(l.xOf(4000) - l.xOf(3000), closeTo(56, 0.01));
+  test('the kept second is as wide in a short video as in a long one', () {
+    for (final duration in [1000, 1500, 4000, 6000, 10000, 40000, 300000]) {
+      final start = (duration - 1000) ~/ 2;
+      final l = lens(duration, start);
+      expect(l.xOf(start + 1000) - l.xOf(start.toDouble()), closeTo(80, 0.01));
     }
   });
 
@@ -37,14 +37,15 @@ void main() {
     double second(double s) => l.xOf((s + 1) * 1000) - l.xOf(s * 1000);
 
     expect(second(13), greaterThan(30));
-    expect(second(30), lessThan(5));
+    expect(second(30), inInclusiveRange(1, 5));
   });
 
-  test('a short video is shown to scale', () {
-    final l = lens(4000, 1500);
-    expect(l.windowWidth, 89);
-    expect(l.xOf(500), closeTo(44.5, 0.01));
-    expect(l.xOf(3500), closeTo(311.5, 0.01));
+  test('a short video gets a shorter strip, shown to scale', () {
+    final l = lens(3000, 1500);
+    expect(l.width, 240);
+    expect(l.xOf(500), closeTo(40, 0.01));
+    expect(l.xOf(2500), closeTo(200, 0.01));
+    expect(lens(40000, 1500).width, 356);
   });
 
   test('the window follows the finger and stops at the ends', () {
