@@ -110,6 +110,11 @@ Flutter 3.47.5 / Dart 3.13.4. Package `reelsmith`, application id
   explains the permissions before Android asks; a refused one is asked again
   when it's needed. `permission_handler` stays on 12 until Flutter builds
   against Android SDK 37.
+- The daily reminder (`lib/reminder/`, `Reminder.kt`) is the app's own channel,
+  not `flutter_local_notifications` (which needs Android SDK 37). Android's
+  side keeps the time and the last filmed day, so it works while the app is
+  closed. It uses approximate alarms on purpose: exact ones need a permission
+  that Play reviews.
 - Landscape clips are filmed with the camera screen turned sideways, whatever
   the phone's rotation setting. Every other screen follows the phone.
 - `PrivacyScreen` (`lib/settings/about.dart`) says what the app does with data.
@@ -128,6 +133,7 @@ Flutter 3.47.5 / Dart 3.13.4. Package `reelsmith`, application id
   (`lib/settings/`, REEL-9), and "Phone checks" (`lib/spike/`: video engine,
   clip storage and joining 365 clips) in release candidates and debug builds
   only.
+- The daily reminder (REEL-7) is set in the first run and in settings.
 - The icon and `AppBadge` are placeholders until the real logo is ready.
 - The upload keystore exists (kept in the password manager) and its three repo
   secrets are set. `v0.1.0-rc.1` is the first signed prerelease, and its AAB

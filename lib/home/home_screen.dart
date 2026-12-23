@@ -10,6 +10,7 @@ import '../clips/clip_database.dart';
 import '../clips/clip_store.dart';
 import '../reel/make_video_screen.dart';
 import '../reel/reel_maker.dart';
+import '../reminder/reminder.dart';
 import '../settings/about.dart';
 import '../settings/settings.dart';
 import '../settings/settings_screen.dart';
@@ -28,6 +29,7 @@ class HomeScreen extends StatefulWidget {
     required this.capture,
     required this.reelMaker,
     required this.settings,
+    required this.reminder,
     required this.version,
     this.showChecks = false,
     this.now = DateTime.now,
@@ -37,6 +39,7 @@ class HomeScreen extends StatefulWidget {
   final Capture capture;
   final ReelMaker reelMaker;
   final SettingsStore settings;
+  final Reminder reminder;
   final String version;
 
   /// Whether the menu offers the on-phone checks.
@@ -62,21 +65,24 @@ class _HomeScreenState extends State<HomeScreen> {
   late DateTime _month = DateTime(_today.year, _today.month);
   Object? _loadError;
 
+  /// Whether a clip or a video is being made, which a tapped reminder must
+  /// not interrupt.
+  bool _busy = false;
+
   @override
   void initState() {
     super.initState();
     _watch = widget.store.watchAll().listen(
-      (library) => setState(() {
-        _lockedShape = library.lockedShape;
-        _clips.value = library.byDay;
-      }),
+      _show,
       onError: (Object e) => setState(() => _loadError = e),
     );
     _lifecycle = AppLifecycleListener(onResume: _checkToday);
+    widget.reminder.onTapped = _checkReminder;
   }
 
   @override
   void dispose() {
+    widget.reminder.onTapped = null;
     _watch.cancel();
     _lifecycle.dispose();
     _clips.dispose();
@@ -91,6 +97,25 @@ class _HomeScreenState extends State<HomeScreen> {
       _today = today;
       _select(today);
     });
+  }
+
+  void _show(ClipLibrary library) {
+    final isFirst = _clips.value == null;
+    setState(() {
+      _lockedShape = library.lockedShape;
+      _clips.value = library.byDay;
+    });
+    if (isFirst) unawaited(_checkReminder());
+  }
+
+  /// Opens the camera when the user came from the reminder.
+  Future<void> _checkReminder() async {
+    // Without the clips their shape isn't known. Runs again once they load.
+    if (_clips.value == null || !await widget.reminder.takeTap()) return;
+    if (!mounted || _busy) return;
+    _checkToday();
+    if (_clips.value!.containsKey(dayKey(_today))) return;
+    await _add(_today, ClipSource.camera);
   }
 
   void _select(DateTime day) {
@@ -114,32 +139,49 @@ class _HomeScreenState extends State<HomeScreen> {
     onDelete: (day) => widget.store.delete(day, _shape),
   );
 
-  /// Films or imports a clip for [day], replacing the one it has.
-  Future<void> _add(DateTime day, ClipSource source) => switch (source) {
-    ClipSource.camera => widget.capture.film(context, day: day, shape: _shape),
-    ClipSource.gallery => widget.capture.import(
-      context,
-      day: day,
-      shape: _shape,
-    ),
-  };
+  Future<void> _whileBusy(Future<void> Function() action) async {
+    _busy = true;
+    try {
+      await action();
+    } finally {
+      _busy = false;
+    }
+  }
 
-  Future<void> _makeVideo(Map<String, Clip> clips) =>
-      Navigator.of(context).push(
-        MaterialPageRoute<void>(
-          builder: (_) => MakeVideoScreen(
-            maker: widget.reelMaker,
-            clips: clips,
-            shape: _shape,
-            today: _today,
-          ),
+  /// Films or imports a clip for [day], replacing the one it has.
+  Future<void> _add(DateTime day, ClipSource source) => _whileBusy(
+    () => switch (source) {
+      ClipSource.camera => widget.capture.film(
+        context,
+        day: day,
+        shape: _shape,
+      ),
+      ClipSource.gallery => widget.capture.import(
+        context,
+        day: day,
+        shape: _shape,
+      ),
+    },
+  );
+
+  Future<void> _makeVideo(Map<String, Clip> clips) => _whileBusy(
+    () => Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => MakeVideoScreen(
+          maker: widget.reelMaker,
+          clips: clips,
+          shape: _shape,
+          today: _today,
         ),
-      );
+      ),
+    ),
+  );
 
   Future<void> _openSettings() => Navigator.of(context).push(
     MaterialPageRoute<void>(
       builder: (_) => SettingsScreen(
         settings: widget.settings,
+        reminder: widget.reminder,
         lockedShape: _lockedShape,
         today: _today,
         version: widget.version,

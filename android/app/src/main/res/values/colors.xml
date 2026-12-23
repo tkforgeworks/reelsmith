@@ -2,4 +2,6 @@
 <resources>
     <!-- The app's page colour (surface in lib/app/theme.dart). -->
     <color name="page">#E9EFF0</color>
+    <!-- The seed colour in lib/app/theme.dart. -->
+    <color name="brand">#1E6A72</color>
 </resources>

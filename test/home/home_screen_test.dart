@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:drift/drift.dart'
@@ -15,6 +16,7 @@ import 'package:reelsmith/reel/reel_maker.dart';
 import 'package:reelsmith/settings/settings.dart';
 import 'package:reelsmith/video/video_engine.dart';
 
+import '../support/fake_reminder.dart';
 import '../support/settings.dart';
 
 class FakeGallery implements Gallery {
@@ -64,6 +66,9 @@ class FakeCapture implements Capture {
   ClipShape? shape;
   bool backsOut = false;
 
+  /// Keeps the camera open until completed.
+  Completer<void>? open;
+
   @override
   Future<void> film(
     BuildContext context, {
@@ -83,6 +88,7 @@ class FakeCapture implements Capture {
 
   Future<void> _add(DateTime day, ClipSource source) async {
     asked.add((dayKey(day), source));
+    await open?.future;
     if (backsOut) return;
     final clip = testClip(
       day,
@@ -113,11 +119,13 @@ void main() {
   late FakeCapture capture;
   late DateTime now;
   late SettingsStore settings;
+  late FakeReminder reminder;
 
   final today = DateTime(2026, 12, 20);
 
   setUp(() async {
     settings = await loadSettings();
+    reminder = FakeReminder();
     db = ClipDatabase(
       DatabaseConnection(
         NativeDatabase.memory(),
@@ -158,6 +166,7 @@ void main() {
             keepScreenOn: (_) async {},
           ),
           settings: settings,
+          reminder: reminder,
           version: '0.1.0',
           showChecks: showChecks,
           now: () => now,
@@ -391,6 +400,42 @@ void main() {
     await openSettings();
     expect(find.text('Portrait\n9:16'), findsOneWidget);
     expect(find.text('Landscape'), findsNothing);
+  });
+
+  testWidgets('opening the app from the reminder films today', (tester) async {
+    reminder.tapped = true;
+    await open(tester, filmed: [DateTime(2026, 12, 19)]);
+    expect(capture.asked, [('2026-12-20', ClipSource.camera)]);
+  });
+
+  testWidgets('a tapped reminder films the new day after midnight', (
+    tester,
+  ) async {
+    await open(tester, filmed: [today]);
+    now = DateTime(2026, 12, 21, 19, 30);
+    reminder.tapped = true;
+    reminder.onTapped!();
+    await tester.pumpAndSettle();
+    expect(capture.asked, [('2026-12-21', ClipSource.camera)]);
+
+    // Today has its clip now.
+    reminder.tapped = true;
+    reminder.onTapped!();
+    await tester.pumpAndSettle();
+    expect(capture.asked, hasLength(1));
+  });
+
+  testWidgets('a tapped reminder doesn’t interrupt filming', (tester) async {
+    capture.open = Completer();
+    await open(tester);
+    await tester.tap(find.text('Film today'));
+    await tester.pumpAndSettle();
+    reminder.tapped = true;
+    reminder.onTapped!();
+    await tester.pumpAndSettle();
+    expect(capture.asked, hasLength(1));
+    capture.open!.complete();
+    await tester.pumpAndSettle();
   });
 
   testWidgets('a video can be made of the clips on the calendar', (
