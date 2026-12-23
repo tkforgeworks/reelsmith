@@ -48,6 +48,7 @@ void main() {
       final r = await const VideoEngine().normalise(
         source: 'in.mp4',
         startMs: 2500,
+        crop: const Rect.fromLTRB(0.25, 0, 0.75, 0.5),
         stampPng: 'stamp.png',
         width: 1920,
         height: 1080,
@@ -57,6 +58,7 @@ void main() {
       expect(calls.single.arguments, {
         'source': 'in.mp4',
         'startMs': 2500,
+        'crop': [0.25, 0.0, 0.75, 0.5],
         'stampPng': 'stamp.png',
         'output': 'out.mp4',
         'width': 1920,

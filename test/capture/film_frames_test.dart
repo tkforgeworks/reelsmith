@@ -29,7 +29,7 @@ void main() {
           stamp: '17 DEC 26',
           shape: ClipShape.portrait,
           readFrame: readFrame,
-          onSave: (_) async => null,
+          onSave: (_, _) async => null,
         ),
       ),
     );
