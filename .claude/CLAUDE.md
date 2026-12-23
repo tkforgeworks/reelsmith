@@ -33,7 +33,7 @@ Flutter 3.47.5 / Dart 3.13.4. Package `reelsmith`, application id
 
 - Branching (org standard, `tkforgeworks/.github/docs/branching-and-release.md`):
   `main` is the released state; work accumulates on the current release branch
-  `vX.Y.Z/main` (currently `v0.1.0/main`); topic branches PR **into the
+  `vX.Y.Z/main` (currently `v0.2.0/main`); topic branches PR **into the
   release branch**, never into `main`; the release branch reaches `main` via a
   release PR.
 - `main` is protected by the org repository ruleset: PR-only, no force-push or
@@ -127,7 +127,10 @@ Flutter 3.47.5 / Dart 3.13.4. Package `reelsmith`, application id
 
 ## Current status
 
-- `v0.1.0/main` is open. The app opens on the calendar home (`lib/home/`,
+- `v0.1.0/main` waits for its final release. `v0.2.0/main` is open and was cut
+  from it, not from `main`. Don't cut a `0.2.0` release candidate before `0.1.0`
+  is final: both go to the same Play track, and Play needs rising build numbers.
+- The app opens on the calendar home (`lib/home/`,
   REEL-6). Filming, importing and picking the second work in the app
   (`lib/capture/`, REEL-5 and REEL-37).
 - The home menu has "Make a video" (`lib/reel/`, REEL-8), Settings and About
