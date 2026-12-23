@@ -42,10 +42,12 @@ class VideoEngine {
 
   /// One second of [source] from [startMs], cropped to fill a frame of
   /// [width] by [height], with the [stampPng] overlay if there is
-  /// one, written to [output].
+  /// one, written to [output]. [crop] is the part of the picture to keep, in
+  /// fractions of its width and height as shown; the middle when it's null.
   Future<ExportInfo> normalise({
     required String source,
     required int startMs,
+    Rect? crop,
     String? stampPng,
     required int width,
     required int height,
@@ -53,6 +55,9 @@ class VideoEngine {
   }) => _export('normalise', {
     'source': source,
     'startMs': startMs,
+    'crop': crop == null
+        ? null
+        : [crop.left, crop.top, crop.right, crop.bottom],
     'stampPng': stampPng,
     'output': output,
     'width': width,

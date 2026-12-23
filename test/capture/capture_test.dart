@@ -13,6 +13,7 @@ import 'package:reelsmith/clips/clip_maker.dart';
 import 'package:reelsmith/clips/clip_store.dart';
 import 'package:reelsmith/clips/date_stamp.dart';
 import 'package:reelsmith/video/video_engine.dart';
+import 'package:video_player/video_player.dart' show VideoPlayer;
 import 'package:video_player_platform_interface/video_player_platform_interface.dart';
 
 import '../support/fake_video_platform.dart';
@@ -72,6 +73,7 @@ typedef Made = ({
   String day,
   ClipSource source,
   int? startMs,
+  Rect? crop,
   DateTime? filmedAt,
 });
 
@@ -86,6 +88,7 @@ class FakeMaker implements ClipMaker {
     required ClipShape shape,
     required ClipSource source,
     int? startMs,
+    Rect? crop,
     DateTime? filmedAt,
   }) async {
     if (error case final error?) throw error;
@@ -94,6 +97,7 @@ class FakeMaker implements ClipMaker {
       day: dayKey(day),
       source: source,
       startMs: startMs,
+      crop: crop,
       filmedAt: filmedAt,
     ));
     return SaveResult(
@@ -236,6 +240,7 @@ void main() {
         day: '2026-12-20',
         source: ClipSource.camera,
         startMs: 1500,
+        crop: null,
         filmedAt: now,
       ),
     ]);
@@ -352,6 +357,66 @@ void main() {
     expect(maker.made.single.startMs, 100);
     expect(maker.made.single.day, '2026-12-17');
     expect(maker.made.single.filmedAt, isNull);
+  });
+
+  testWidgets('pinching crops the clip the way the preview shows', (
+    tester,
+  ) async {
+    await open(tester);
+    await tap(tester, find.text('import'));
+    final picture = tester.getRect(find.bySemanticsLabel('Turn sound on'));
+    expect(find.byTooltip('Undo the crop'), findsNothing);
+
+    // Twice as large, around the middle.
+    final middle = picture.center;
+    final left = await tester.startGesture(middle - const Offset(40, 0));
+    final right = await tester.startGesture(middle + const Offset(40, 0));
+    await left.moveTo(middle - const Offset(60, 0));
+    await right.moveTo(middle + const Offset(60, 0));
+    await left.moveTo(middle - const Offset(120, 0));
+    await right.moveTo(middle + const Offset(120, 0));
+    await left.up();
+    await right.up();
+    await tester.pump();
+    final zoomed = tester.getRect(find.byType(VideoPlayer));
+    expect(zoomed.width, greaterThan(picture.width * 1.5));
+
+    // To the top-left corner of the video.
+    await tester.dragFrom(middle, const Offset(800, 1500));
+    await tester.pump();
+    final shown = tester.getRect(find.byType(VideoPlayer));
+    expect(shown.topLeft, picture.topLeft);
+    expect(find.bySemanticsLabel('Turn sound on'), findsOneWidget);
+
+    await tap(tester, save);
+    final crop = maker.made.single.crop!;
+    expect(crop.topLeft, Offset.zero);
+    expect(crop.width, closeTo(picture.width / shown.width, 0.001));
+    expect(crop.height, closeTo(picture.height / shown.height, 0.001));
+  });
+
+  testWidgets('without a pinch, or after undoing it, the middle is kept', (
+    tester,
+  ) async {
+    player.size = const Size(1920, 1080);
+    await open(tester);
+    await tap(tester, find.text('import'));
+    final picture = find.bySemanticsLabel('Turn sound on');
+    final before = tester.getRect(find.byType(VideoPlayer));
+    expect(before.center.dx, closeTo(tester.getCenter(picture).dx, 0.01));
+
+    // A wide video can be moved sideways without zooming.
+    await tester.drag(picture, const Offset(60, 0));
+    await tester.pump();
+    expect(
+      tester.getRect(find.byType(VideoPlayer)).left,
+      closeTo(before.left + 40, 0.01),
+    );
+    await tap(tester, find.byTooltip('Undo the crop'));
+    expect(tester.getRect(find.byType(VideoPlayer)), before);
+
+    await tap(tester, save);
+    expect(maker.made.single.crop, isNull);
   });
 
   testWidgets('the preview plays the whole second on a slow phone', (
