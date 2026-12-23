@@ -11,6 +11,7 @@ import 'package:reelsmith/capture/film_strip.dart';
 import 'package:reelsmith/clips/clip_database.dart';
 import 'package:reelsmith/clips/clip_maker.dart';
 import 'package:reelsmith/clips/clip_store.dart';
+import 'package:reelsmith/clips/date_stamp.dart';
 import 'package:reelsmith/video/video_engine.dart';
 import 'package:video_player_platform_interface/video_player_platform_interface.dart';
 
@@ -147,6 +148,8 @@ void main() {
   Future<void> open(
     WidgetTester tester, {
     Size size = const Size(390, 844),
+    ClipShape shape = ClipShape.portrait,
+    String? Function(DateTime) stampFor = stampText,
   }) async {
     tester.view.physicalSize = size;
     tester.view.devicePixelRatio = 1;
@@ -156,6 +159,7 @@ void main() {
       maker: maker,
       engine: engine,
       temp: Directory('cache'),
+      stampFor: stampFor,
       camera: () => camera,
       pickVideo: () async => gallery.removeAt(0),
       now: () => now,
@@ -168,19 +172,13 @@ void main() {
             body: Column(
               children: [
                 TextButton(
-                  onPressed: () => capture.film(
-                    context,
-                    day: today,
-                    shape: ClipShape.portrait,
-                  ),
+                  onPressed: () =>
+                      capture.film(context, day: today, shape: shape),
                   child: const Text('film'),
                 ),
                 TextButton(
-                  onPressed: () => capture.import(
-                    context,
-                    day: thursday,
-                    shape: ClipShape.portrait,
-                  ),
+                  onPressed: () =>
+                      capture.import(context, day: thursday, shape: shape),
                   child: const Text('import'),
                 ),
               ],
@@ -228,7 +226,7 @@ void main() {
     await tap(tester, stop());
 
     expect(find.text('Pick the second'), findsOneWidget);
-    expect(find.text('20 DEC 2026'), findsOneWidget);
+    expect(find.text('20 DEC 26'), findsOneWidget);
     expect(camera.log.last, 'close', reason: 'the camera is let go');
 
     await tap(tester, save);
@@ -403,7 +401,7 @@ void main() {
     expect(find.textContaining('has no clip yet'), findsOneWidget);
 
     await tap(tester, find.text('Add it to that day'));
-    expect(find.text('16 DEC 2026'), findsOneWidget);
+    expect(find.text('16 DEC 26'), findsOneWidget);
     await tap(tester, save);
     expect(maker.made.single.day, '2026-12-16');
   });
@@ -483,27 +481,68 @@ void main() {
     expect(maker.made, isEmpty);
   });
 
-  for (final (name, size) in [
-    ('a small phone', const Size(320, 568)),
-    ('a phone on its side', const Size(844, 390)),
-    ('an unfolded phone', const Size(850, 880)),
-  ]) {
-    testWidgets('fits $name with large text', (tester) async {
-      tester.platformDispatcher.textScaleFactorTestValue = 1.6;
-      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
-      camera.error = CameraException('CameraAccessDenied', 'no');
-      await open(tester, size: size);
-      await tap(tester, find.text('film'));
-      expect(tester.takeException(), isNull);
-      camera.error = null;
-      await tester.ensureVisible(find.text('Try again'));
-      await tap(tester, find.text('Try again'));
-      await startFilming(tester);
-      await tester.pump(const Duration(seconds: 2));
-      expect(tester.takeException(), isNull);
-      await tap(tester, stop());
-      expect(find.text('Pick the second'), findsOneWidget);
-      expect(tester.takeException(), isNull);
-    });
+  testWidgets('without stamps, the pick shows no date', (tester) async {
+    await open(tester, stampFor: (_) => null);
+    await film(tester);
+    expect(find.text('Pick the second'), findsOneWidget);
+    expect(find.text('20 DEC 26'), findsNothing);
+  });
+
+  testWidgets('landscape films sideways, then lets the phone turn back', (
+    tester,
+  ) async {
+    final asked = <List<Object?>>[];
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+      SystemChannels.platform,
+      (call) async {
+        if (call.method == 'SystemChrome.setPreferredOrientations') {
+          asked.add(call.arguments as List<Object?>);
+        }
+        return null;
+      },
+    );
+    addTearDown(
+      () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        SystemChannels.platform,
+        null,
+      ),
+    );
+    await open(tester, size: const Size(844, 390), shape: ClipShape.landscape);
+    await film(tester);
+    expect(asked.first, [
+      'DeviceOrientation.landscapeLeft',
+      'DeviceOrientation.landscapeRight',
+    ]);
+    expect(asked.last, isEmpty);
+    expect(find.text('Pick the second'), findsOneWidget);
+    await tap(tester, save);
+    expect(asked.last, isEmpty);
+  });
+
+  for (final shape in ClipShape.values) {
+    for (final (name, size) in [
+      ('a small phone', const Size(320, 568)),
+      ('a phone on its side', const Size(844, 390)),
+      ('a small phone on its side', const Size(568, 320)),
+      ('an unfolded phone', const Size(850, 880)),
+    ]) {
+      testWidgets('${shape.name} fits $name with large text', (tester) async {
+        tester.platformDispatcher.textScaleFactorTestValue = 1.6;
+        addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+        camera.error = CameraException('CameraAccessDenied', 'no');
+        await open(tester, size: size, shape: shape);
+        await tap(tester, find.text('film'));
+        expect(tester.takeException(), isNull);
+        camera.error = null;
+        await tester.ensureVisible(find.text('Try again'));
+        await tap(tester, find.text('Try again'));
+        await startFilming(tester);
+        await tester.pump(const Duration(seconds: 2));
+        expect(tester.takeException(), isNull);
+        await tap(tester, stop());
+        expect(find.text('Pick the second'), findsOneWidget);
+        expect(tester.takeException(), isNull);
+      });
+    }
   }
 }

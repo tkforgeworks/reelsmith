@@ -123,11 +123,16 @@ class ClipStore {
             ..orderBy([(c) => OrderingTerm(expression: c.day)]))
           .get();
 
-  /// Every clip of [shape] by [Clip.day], sent again after each change.
-  Stream<Map<String, Clip>> watchAll(ClipShape shape) =>
-      (_db.select(_db.clips)..where((c) => c.shape.equalsValue(shape)))
+  /// The clips to show, sent again after each change.
+  Stream<ClipLibrary> watchAll() =>
+      (_db.select(_db.clips)
+            ..orderBy([(c) => OrderingTerm(expression: c.createdAt)]))
           .watch()
-          .map((clips) => {for (final c in clips) c.day: c});
+          .map(ClipLibrary.new);
+
+  /// See [ClipLibrary.lockedShape].
+  Future<ClipShape?> lockedShape() async =>
+      (await watchAll().first).lockedShape;
 
   Future<List<String>> _deleteFilesOf(Clip clip) async {
     final uri = clip.galleryUri;
@@ -174,4 +179,23 @@ class SaveResult {
 
   /// What went wrong without stopping the save.
   final List<String> warnings;
+}
+
+/// The user's clips.
+class ClipLibrary {
+  /// [clips] is every saved clip, the first one made at the front.
+  ClipLibrary(List<Clip> clips) : this._(clips, clips.firstOrNull?.shape);
+
+  ClipLibrary._(List<Clip> clips, this.lockedShape)
+    : byDay = {
+        for (final c in clips)
+          if (c.shape == lockedShape) c.day: c,
+      };
+
+  /// The shape of the first clip, which every later one follows so they all
+  /// fit one video. Null while there are no clips.
+  final ClipShape? lockedShape;
+
+  /// The clips of [lockedShape] by [Clip.day].
+  final Map<String, Clip> byDay;
 }

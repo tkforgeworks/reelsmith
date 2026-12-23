@@ -26,7 +26,7 @@ void main() {
         home: PickSecondScreen(
           video: File('video.mp4'),
           durationMs: 12300,
-          day: DateTime(2026, 12, 17),
+          stamp: '17 DEC 26',
           shape: ClipShape.portrait,
           readFrame: readFrame,
           onSave: (_) async => null,

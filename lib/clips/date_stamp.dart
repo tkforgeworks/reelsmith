@@ -2,13 +2,25 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/painting.dart';
 
-/// The stamp text for [day], e.g. `21 DEC 2026`.
-String stampText(DateTime day) {
+/// How the date stamp is written.
+enum StampFormat { monthFirstSlashes, monthFirstDashes, dayMonthName }
+
+/// The stamp text for [day]: `12/21/26`, `12-21-26` or `21 DEC 26`.
+String stampText(
+  DateTime day, [
+  StampFormat format = StampFormat.dayMonthName,
+]) {
   const months = [
     'JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', //
     'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC',
   ];
-  return '${day.day} ${months[day.month - 1]} ${day.year}';
+  String two(int n) => (n % 100).toString().padLeft(2, '0');
+  final (y, m, d) = (two(day.year), two(day.month), two(day.day));
+  return switch (format) {
+    StampFormat.monthFirstSlashes => '$m/$d/$y',
+    StampFormat.monthFirstDashes => '$m-$d-$y',
+    StampFormat.dayMonthName => '$d ${months[day.month - 1]} $y',
+  };
 }
 
 /// Draws the date stamp as a PNG with Flutter's own text rendering, so the

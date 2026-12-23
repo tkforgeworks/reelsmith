@@ -23,6 +23,7 @@ class Capture {
     required this._maker,
     required this._engine,
     required this._temp,
+    required this._stampFor,
     this._camera = PhoneCamera.new,
     this._pickVideo = _pickFromGallery,
     this._now = DateTime.now,
@@ -34,6 +35,9 @@ class Capture {
 
   /// The app's cache, where the camera and the gallery picker leave videos.
   final Directory _temp;
+
+  /// The date stamp for a day, or null for none.
+  final String? Function(DateTime day) _stampFor;
   final FilmCamera Function() _camera;
 
   /// Returns the path of a copy of the chosen video, or null.
@@ -169,7 +173,7 @@ class Capture {
         builder: (_) => PickSecondScreen(
           video: File(video),
           durationMs: probe.durationMs,
-          day: day,
+          stamp: _stampFor(day),
           shape: shape,
           readFrame: frames.read,
           onSave: (startMs) async {

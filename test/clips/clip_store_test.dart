@@ -187,7 +187,7 @@ void main() {
   });
 
   test('watching sends the clips again after each change', () async {
-    final days = store.watchAll(portrait).map((clips) => clips.keys.toList());
+    final days = store.watchAll().map((l) => l.byDay.keys.toList());
     final seen = expectLater(
       days,
       emitsInOrder([

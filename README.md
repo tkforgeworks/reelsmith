@@ -4,7 +4,7 @@ A simple one-second-a-day video app: keep one short clip per day and compile the
 
 ## Status
 
-Pre-release. `0.1.0` is being built: the calendar home, filming, importing, choosing the second and making a video work, and settings are still to come.
+Pre-release. `0.1.0` is being built: the calendar home, filming, importing, choosing the second, making a video and settings work, and the daily reminder is still to come.
 
 ## Development
 

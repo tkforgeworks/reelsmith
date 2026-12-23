@@ -79,7 +79,10 @@ void main() {
   });
 
   test('stamps read like the design', () {
-    expect(stampText(DateTime(2026, 12, 21)), '21 DEC 2026');
-    expect(stampText(DateTime(2027, 1, 3)), '3 JAN 2027');
+    expect(stampText(DateTime(2026, 12, 21)), '21 DEC 26');
+    expect(stampText(DateTime(2027, 1, 3)), '03 JAN 27');
+    final day = DateTime(2027, 1, 3);
+    expect(stampText(day, StampFormat.monthFirstSlashes), '01/03/27');
+    expect(stampText(day, StampFormat.monthFirstDashes), '01-03-27');
   });
 }

@@ -12,7 +12,10 @@ import 'package:reelsmith/clips/clip_store.dart';
 import 'package:reelsmith/clips/gallery.dart';
 import 'package:reelsmith/home/home_screen.dart';
 import 'package:reelsmith/reel/reel_maker.dart';
+import 'package:reelsmith/settings/settings.dart';
 import 'package:reelsmith/video/video_engine.dart';
+
+import '../support/settings.dart';
 
 class FakeGallery implements Gallery {
   @override
@@ -58,6 +61,7 @@ class FakeCapture implements Capture {
 
   final ClipDatabase db;
   final asked = <(String, ClipSource)>[];
+  ClipShape? shape;
   bool backsOut = false;
 
   @override
@@ -65,7 +69,10 @@ class FakeCapture implements Capture {
     BuildContext context, {
     required DateTime day,
     required ClipShape shape,
-  }) => _add(day, ClipSource.camera);
+  }) {
+    this.shape = shape;
+    return _add(day, ClipSource.camera);
+  }
 
   @override
   Future<void> import(
@@ -105,10 +112,12 @@ void main() {
   late ClipDatabase db;
   late FakeCapture capture;
   late DateTime now;
+  late SettingsStore settings;
 
   final today = DateTime(2026, 12, 20);
 
-  setUp(() {
+  setUp(() async {
+    settings = await loadSettings();
     db = ClipDatabase(
       DatabaseConnection(
         NativeDatabase.memory(),
@@ -148,6 +157,8 @@ void main() {
             folder: Directory('nowhere'),
             keepScreenOn: (_) async {},
           ),
+          settings: settings,
+          version: '0.1.0',
           showChecks: showChecks,
           now: () => now,
         ),
@@ -354,6 +365,32 @@ void main() {
     await tester.tap(find.byTooltip('More options'));
     await tester.pumpAndSettle();
     expect(find.text('Phone checks'), findsOneWidget);
+  });
+
+  testWidgets('the shape is free until the first clip, then follows it', (
+    tester,
+  ) async {
+    Future<void> openSettings() async {
+      await tester.tap(find.byTooltip('More options'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Settings'));
+      await tester.pumpAndSettle();
+    }
+
+    await open(tester);
+    await openSettings();
+    await tester.tap(find.text('Landscape'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Back'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Film today'));
+    await tester.pumpAndSettle();
+    expect(capture.shape, ClipShape.landscape);
+
+    // FakeCapture stored a portrait clip, which now decides.
+    await openSettings();
+    expect(find.text('Portrait\n9:16'), findsOneWidget);
+    expect(find.text('Landscape'), findsNothing);
   });
 
   testWidgets('a video can be made of the clips on the calendar', (

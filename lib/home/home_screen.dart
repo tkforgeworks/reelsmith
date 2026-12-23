@@ -10,6 +10,9 @@ import '../clips/clip_database.dart';
 import '../clips/clip_store.dart';
 import '../reel/make_video_screen.dart';
 import '../reel/reel_maker.dart';
+import '../settings/about.dart';
+import '../settings/settings.dart';
+import '../settings/settings_screen.dart';
 import '../spike/spike_screen.dart';
 import 'action_button.dart';
 import 'day_card.dart';
@@ -24,6 +27,8 @@ class HomeScreen extends StatefulWidget {
     required this.store,
     required this.capture,
     required this.reelMaker,
+    required this.settings,
+    required this.version,
     this.showChecks = false,
     this.now = DateTime.now,
   });
@@ -31,6 +36,8 @@ class HomeScreen extends StatefulWidget {
   final ClipStore store;
   final Capture capture;
   final ReelMaker reelMaker;
+  final SettingsStore settings;
+  final String version;
 
   /// Whether the menu offers the on-phone checks.
   final bool showChecks;
@@ -41,12 +48,13 @@ class HomeScreen extends StatefulWidget {
 }
 
 class _HomeScreenState extends State<HomeScreen> {
-  /// The only shape until the first run asks for one (REEL-9).
-  static const _shape = ClipShape.portrait;
+  /// The shape of the clips there are, or null while there are none.
+  ClipShape? _lockedShape;
+  ClipShape get _shape => _lockedShape ?? widget.settings.value.shape;
 
   /// Clips by day, or null while they load.
   final _clips = ValueNotifier<Map<String, Clip>?>(null);
-  late final StreamSubscription<Map<String, Clip>> _watch;
+  late final StreamSubscription<ClipLibrary> _watch;
   late final AppLifecycleListener _lifecycle;
 
   late DateTime _today = dateOnly(widget.now());
@@ -57,12 +65,13 @@ class _HomeScreenState extends State<HomeScreen> {
   @override
   void initState() {
     super.initState();
-    _watch = widget.store
-        .watchAll(_shape)
-        .listen(
-          (clips) => setState(() => _clips.value = clips),
-          onError: (Object e) => setState(() => _loadError = e),
-        );
+    _watch = widget.store.watchAll().listen(
+      (library) => setState(() {
+        _lockedShape = library.lockedShape;
+        _clips.value = library.byDay;
+      }),
+      onError: (Object e) => setState(() => _loadError = e),
+    );
     _lifecycle = AppLifecycleListener(onResume: _checkToday);
   }
 
@@ -127,6 +136,17 @@ class _HomeScreenState extends State<HomeScreen> {
         ),
       );
 
+  Future<void> _openSettings() => Navigator.of(context).push(
+    MaterialPageRoute<void>(
+      builder: (_) => SettingsScreen(
+        settings: widget.settings,
+        lockedShape: _lockedShape,
+        today: _today,
+        version: widget.version,
+      ),
+    ),
+  );
+
   @override
   Widget build(BuildContext context) {
     final clips = _clips.value;
@@ -143,6 +163,8 @@ class _HomeScreenState extends State<HomeScreen> {
         actions: [
           _HomeMenu(
             onMakeVideo: clips == null ? null : () => _makeVideo(clips),
+            onSettings: clips == null ? null : _openSettings,
+            onAbout: () => openAbout(context, widget.version),
             showChecks: widget.showChecks,
           ),
           const SizedBox(width: 8),
@@ -288,12 +310,17 @@ class _MonthHeader extends StatelessWidget {
   }
 }
 
-/// Settings and About (REEL-9) join this menu when they exist.
 class _HomeMenu extends StatelessWidget {
-  const _HomeMenu({required this.onMakeVideo, required this.showChecks});
+  const _HomeMenu({
+    required this.onMakeVideo,
+    required this.onSettings,
+    required this.onAbout,
+    required this.showChecks,
+  });
 
   /// Null until the clips have loaded.
-  final VoidCallback? onMakeVideo;
+  final VoidCallback? onMakeVideo, onSettings;
+  final VoidCallback onAbout;
   final bool showChecks;
 
   @override
@@ -309,6 +336,8 @@ class _HomeMenu extends StatelessWidget {
     ),
     itemBuilder: (_) => [
       _item(context, HeroIcons.film, 'Make a video', onMakeVideo),
+      _item(context, HeroIcons.cog6Tooth, 'Settings', onSettings),
+      _item(context, HeroIcons.informationCircle, 'About', onAbout),
       if (showChecks)
         _item(
           context,
