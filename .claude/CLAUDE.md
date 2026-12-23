@@ -89,6 +89,9 @@ Flutter 3.47.5 / Dart 3.13.4. Package `reelsmith`, application id
   camera (`FilmCamera`, a thin wrapper around the `camera` package) or the
   system video picker, through `PickSecondScreen`, to `ClipMaker`. The camera
   is let go whenever another screen or app covers it.
+- Pinching or dragging the picture on `PickSecondScreen` crops it (`Framing`).
+  The crop is a rectangle in fractions of the upright picture, which the
+  preview and `VideoEngine.normalise` both use. Null means the middle.
 - An imported video with a date only fills the day it was taken, in the
   phone's local time (`import_rule.dart`). Without a date the user is warned
   and decides. Filming today never asks.
@@ -127,7 +130,11 @@ Flutter 3.47.5 / Dart 3.13.4. Package `reelsmith`, application id
 
 ## Current status
 
-- `v0.1.0/main` is open. The app opens on the calendar home (`lib/home/`,
+- `v0.1.0/main` is open. `v0.2.0/main` exists too, cut from it, and has nothing
+  of its own yet but its version. Don't cut a `0.2.0` release candidate before
+  `0.1.0` is final: both go to the same Play track, and Play needs rising build
+  numbers.
+- The app opens on the calendar home (`lib/home/`,
   REEL-6). Filming, importing and picking the second work in the app
   (`lib/capture/`, REEL-5 and REEL-37).
 - The home menu has "Make a video" (`lib/reel/`, REEL-8), Settings and About

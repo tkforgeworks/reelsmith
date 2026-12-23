@@ -5,6 +5,7 @@ import 'package:video_player_platform_interface/video_player_platform_interface.
 /// Stands in for the phone's video player.
 class FakeVideoPlatform extends VideoPlayerPlatform {
   Duration duration = const Duration(seconds: 1);
+  Size size = const Size(1080, 1920);
   double? volume;
   bool playing = false;
   bool looping = false;
@@ -41,7 +42,7 @@ class FakeVideoPlatform extends VideoPlayerPlatform {
     VideoEvent(
       eventType: VideoEventType.initialized,
       duration: duration,
-      size: const Size(1080, 1920),
+      size: size,
     ),
   );
 

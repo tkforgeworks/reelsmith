@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:ui' show Rect;
 
 import '../video/video_engine.dart';
 import 'clip_database.dart';
@@ -25,13 +26,15 @@ class ClipMaker {
   final String? Function(DateTime day) _stampFor;
 
   /// [startMs] is where the kept second starts; the middle of the video by
-  /// default. [filmedAt] defaults to the time recorded in the file, if any.
+  /// default. [crop] is the part of the picture to show, in fractions of its
+  /// width and height; as much of the middle as fits by default. [filmedAt] defaults to the time recorded in the file, if any.
   Future<SaveResult> make({
     required String video,
     required DateTime day,
     required ClipShape shape,
     required ClipSource source,
     int? startMs,
+    Rect? crop,
     DateTime? filmedAt,
   }) async {
     final work = await _temp.createTemp('clip');
@@ -46,6 +49,7 @@ class ClipMaker {
       await _engine.normalise(
         source: video,
         startMs: startMs ?? middleSecondMs(probe.durationMs),
+        crop: crop,
         stampPng: stamp?.path,
         width: shape.width,
         height: shape.height,
