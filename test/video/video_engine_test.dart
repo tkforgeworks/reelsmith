@@ -32,6 +32,15 @@ void main() {
     'channels': 2,
   };
 
+  test('sameLayout compares every clip', () async {
+    answer = (_) => false;
+    expect(await const VideoEngine().sameLayout(['a.mp4', 'b.mp4']), isFalse);
+    expect(calls.single.method, 'sameLayout');
+    expect(calls.single.arguments, {
+      'paths': ['a.mp4', 'b.mp4'],
+    });
+  });
+
   test(
     'normalise asks for one second in the wanted size with the stamp',
     () async {

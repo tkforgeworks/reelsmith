@@ -42,6 +42,9 @@ One `EditedMediaItem`:
 - **Orientation:** Media3 stores portrait output as a 1920×1080 frame with a
   90° rotate flag, like the phone's camera does. Players show it as
   1080×1920. Checks must use the size after rotation (`VideoProbe.displayWidth`).
+  **Changed in REEL-39:** Media3 keeps the source's flag, which is 270° for
+  some front cameras, and a copied join shows those clips upside down. Clips
+  are now stored upright without a flag where the encoder supports it.
 - **Date stamp:** a PNG drawn with Flutter's canvas, placed with
   `BitmapOverlay` and `StaticOverlaySettings`, 32 px from the bottom-right
   corner.
@@ -57,7 +60,8 @@ One `EditedMediaItem`:
 All segments go in one `EditedMediaItemSequence`, with `setTransmuxVideo`
 and `setTransmuxAudio`, so they're copied without re-encoding. That works
 because every segment has the same format. If copying fails, the spike tries
-again with re-encoding and says so in the report.
+again with re-encoding and says so in the report. Clips whose stored size or rotate
+flag differ are never copied (REEL-39).
 
 ## The on-phone check
 

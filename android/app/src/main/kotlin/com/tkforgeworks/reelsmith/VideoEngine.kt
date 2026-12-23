@@ -3,10 +3,12 @@ package com.tkforgeworks.reelsmith
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.media.MediaCodec
 import android.media.MediaCodecList
 import android.media.MediaExtractor
 import android.media.MediaFormat
 import android.media.MediaMetadataRetriever
+import android.media.MediaMuxer
 import android.net.Uri
 import android.os.Build
 import android.os.Handler
@@ -41,6 +43,7 @@ import io.flutter.plugin.common.BinaryMessenger
 import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
 import java.io.File
+import java.nio.ByteBuffer
 import java.util.concurrent.Executors
 
 /**
@@ -86,9 +89,28 @@ class VideoEngine(private val context: Context, messenger: BinaryMessenger) :
                         main.post { result.error("THUMBNAIL", e.toString(), null) }
                     }
                 }
-                "normalise" -> export(result) { normalise(call) }
+                "sameLayout" -> worker.execute {
+                    try {
+                        val same = call.arg<List<String>>("paths").map(::layout).distinct().size <= 1
+                        main.post { result.success(same) }
+                    } catch (e: Exception) {
+                        main.post { result.error("LAYOUT", e.toString(), null) }
+                    }
+                }
+                "normalise" -> {
+                    val upright = encodesUpright(call.arg("width"), call.arg("height"), call.arg("fps"))
+                    export(result, upright) { normalise(call) }
+                }
                 "concat" -> export(result) { concat(call) }
                 "imageToVideo" -> export(result) { imageToVideo(call) }
+                "turn" -> worker.execute {
+                    try {
+                        turn(call.arg("source"), call.arg("output"))
+                        main.post { result.success(null) }
+                    } catch (e: Exception) {
+                        main.post { result.error("TURN", e.toString(), null) }
+                    }
+                }
                 "progress" -> result.success(progress())
                 "cancel" -> {
                     cancel()
@@ -148,6 +170,38 @@ class VideoEngine(private val context: Context, messenger: BinaryMessenger) :
             )
         } finally {
             retriever.release()
+        }
+    }
+
+    /** How a video's frames are stored: width, height and the rotate flag. */
+    private fun layout(path: String): List<Int> {
+        val extractor = MediaExtractor()
+        try {
+            extractor.setDataSource(path)
+            val format = (0 until extractor.trackCount).map(extractor::getTrackFormat)
+                .firstOrNull { it.getString(MediaFormat.KEY_MIME)?.startsWith("video/") == true }
+                ?: throw IllegalArgumentException("no video in $path")
+            return listOf(
+                format.getInteger(MediaFormat.KEY_WIDTH),
+                format.getInteger(MediaFormat.KEY_HEIGHT),
+                format.getInteger(MediaFormat.KEY_ROTATION, 0),
+            )
+        } finally {
+            extractor.release()
+        }
+    }
+
+    /**
+     * Whether the phone can encode frames of this size as they are. Without
+     * that, Media3 stores portrait frames on their side with a rotate flag.
+     * Media3 picks a hardware encoder when there is one, so those decide.
+     */
+    private fun encodesUpright(width: Int, height: Int, fps: Int): Boolean {
+        val encoders = MediaCodecList(MediaCodecList.REGULAR_CODECS).codecInfos
+            .filter { it.isEncoder && it.supportedTypes.any { t -> t == MimeTypes.VIDEO_H264 } }
+        return encoders.filter { it.isHardwareAccelerated }.ifEmpty { encoders }.all {
+            it.getCapabilitiesForType(MimeTypes.VIDEO_H264).videoCapabilities
+                .areSizeAndRateSupported(width, height, fps.toDouble())
         }
     }
 
@@ -236,7 +290,11 @@ class VideoEngine(private val context: Context, messenger: BinaryMessenger) :
         return composition to call.arg("output")
     }
 
-    /** Joins `segments` in order; with `transmux`, without re-encoding. */
+    /**
+     * Joins `segments` in order; with `transmux`, without re-encoding. The
+     * copy keeps only the first segment's rotate flag, so all of them must
+     * have the same layout.
+     */
     private fun concat(call: MethodCall): Pair<Composition, String> {
         val transmux: Boolean = call.arg("transmux")
         val items = call.arg<List<String>>("segments").map {
@@ -260,6 +318,40 @@ class VideoEngine(private val context: Context, messenger: BinaryMessenger) :
             call.arg("output")
     }
 
+    /**
+     * Copies the picture of `source`, without its sound, with the rotate flag
+     * turned half way round. For tests; Transformer would encode it again.
+     */
+    private fun turn(source: String, output: String) {
+        val extractor = MediaExtractor()
+        val muxer = MediaMuxer(output, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4)
+        try {
+            extractor.setDataSource(source)
+            val index = (0 until extractor.trackCount).first {
+                extractor.getTrackFormat(it).getString(MediaFormat.KEY_MIME)?.startsWith("video/") == true
+            }
+            extractor.selectTrack(index)
+            val format = extractor.getTrackFormat(index)
+            muxer.setOrientationHint((format.getInteger(MediaFormat.KEY_ROTATION, 0) + 180) % 360)
+            val track = muxer.addTrack(format)
+            muxer.start()
+            val buffer = ByteBuffer.allocate(4 * 1024 * 1024)
+            val info = MediaCodec.BufferInfo()
+            while (true) {
+                val size = extractor.readSampleData(buffer, 0)
+                if (size < 0) break
+                val key = extractor.sampleFlags and MediaExtractor.SAMPLE_FLAG_SYNC != 0
+                info.set(0, size, extractor.sampleTime, if (key) MediaCodec.BUFFER_FLAG_KEY_FRAME else 0)
+                muxer.writeSampleData(track, buffer, info)
+                extractor.advance()
+            }
+            muxer.stop()
+        } finally {
+            muxer.release()
+            extractor.release()
+        }
+    }
+
     private fun audioTo48kStereo() = listOf(
         SonicAudioProcessor().apply { setOutputSampleRateHz(48_000) },
         ChannelMixingAudioProcessor().apply {
@@ -268,8 +360,15 @@ class VideoEngine(private val context: Context, messenger: BinaryMessenger) :
         },
     )
 
-    /** Runs one export and answers `result` from its listener. */
-    private fun export(result: MethodChannel.Result, build: () -> Pair<Composition, String>) {
+    /**
+     * Runs one export and answers `result` from its listener. With `upright`,
+     * frames are stored the way they're shown, without a rotate flag.
+     */
+    private fun export(
+        result: MethodChannel.Result,
+        upright: Boolean = false,
+        build: () -> Pair<Composition, String>,
+    ) {
         if (running != null) {
             result.error("BUSY", "another export is running", null)
             return
@@ -277,7 +376,7 @@ class VideoEngine(private val context: Context, messenger: BinaryMessenger) :
         val (composition, output) = build()
         File(output).delete()
         val started = SystemClock.elapsedRealtime()
-        val transformer = buildTransformer(result, started)
+        val transformer = buildTransformer(result, started, upright)
         running = Export(transformer, output, result)
         try {
             transformer.start(composition, output)
@@ -310,10 +409,13 @@ class VideoEngine(private val context: Context, messenger: BinaryMessenger) :
         }
     }
 
-    private fun buildTransformer(result: MethodChannel.Result, started: Long) =
+    private fun buildTransformer(result: MethodChannel.Result, started: Long, upright: Boolean) =
         Transformer.Builder(context)
             .setVideoMimeType(MimeTypes.VIDEO_H264)
             .setAudioMimeType(MimeTypes.AUDIO_AAC)
+            // Otherwise Media3 keeps the source's flag, which differs between
+            // the front and back cameras.
+            .setPortraitEncodingEnabled(upright)
             .setEncoderFactory(
                 DefaultEncoderFactory.Builder(context)
                     .setRequestedVideoEncoderSettings(
