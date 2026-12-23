@@ -176,7 +176,7 @@ class Capture {
           stamp: _stampFor(day),
           shape: shape,
           readFrame: frames.read,
-          onSave: (startMs) async {
+          onSave: (startMs, crop) async {
             try {
               final result = await _maker.make(
                 video: video,
@@ -184,6 +184,7 @@ class Capture {
                 shape: shape,
                 source: source,
                 startMs: startMs,
+                crop: crop,
                 filmedAt: filmedAt,
               );
               if (result.clip.galleryUri == null) {

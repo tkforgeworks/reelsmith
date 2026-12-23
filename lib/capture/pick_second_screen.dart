@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 import 'dart:math' as math;
 
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:forge_ui/forge_ui.dart';
 import 'package:heroicons/heroicons.dart';
@@ -13,6 +14,7 @@ import '../clips/clip_database.dart' show ClipShape;
 import '../home/sound_toggle.dart';
 import '../video/video_engine.dart';
 import 'film_strip.dart';
+import 'framing.dart';
 
 /// Gets the frame of a video at a moment. Throws if it can't be read.
 typedef FrameReader = Future<ImageProvider> Function(
@@ -20,7 +22,13 @@ typedef FrameReader = Future<ImageProvider> Function(
   required bool exact,
 });
 
-/// Picks which second of [video] to keep, with that second playing in a loop.
+/// Saves the second from [startMs], showing the part of the video in [crop]
+/// (see [Framing.crop]), or the middle when that's null. Returns what went
+/// wrong, or null.
+typedef SaveSecond = Future<String?> Function(int startMs, Rect? crop);
+
+/// Picks which second of [video] to keep, with that second playing in a loop,
+/// and which part of the picture, by pinching and dragging it.
 /// Pops true once it's saved.
 class PickSecondScreen extends StatefulWidget {
   const PickSecondScreen({
@@ -41,8 +49,7 @@ class PickSecondScreen extends StatefulWidget {
   final ClipShape shape;
   final FrameReader readFrame;
 
-  /// Saves the second from `startMs`. Returns what went wrong, or null.
-  final Future<String?> Function(int startMs) onSave;
+  final SaveSecond onSave;
 
   @override
   State<PickSecondScreen> createState() => _PickSecondScreenState();
@@ -70,6 +77,13 @@ class _PickSecondScreenState extends State<PickSecondScreen> {
   bool _dragging = false, _hidden = false, _saving = false;
   bool _seeking = false, _checking = false;
   String? _error, _frameError;
+
+  /// Null until the picture is moved: the clip then shows the middle.
+  Framing? _framing;
+
+  /// The framing and the place of the fingers when a pinch or drag started.
+  late Framing _framingFrom;
+  late Offset _pinchFrom;
 
   @override
   void initState() {
@@ -188,6 +202,24 @@ class _PickSecondScreenState extends State<PickSecondScreen> {
     _seeking = false;
   }
 
+  Framing get _middle =>
+      Framing.middle(_player.value.size, widget.shape.aspectRatio);
+
+  void _startPinch(Offset at) {
+    _framingFrom = _framing ?? _middle;
+    _pinchFrom = at;
+  }
+
+  void _pinch(double scale, Offset at) {
+    if (_saving) return;
+    final framing = _framingFrom.pinched(
+      scale: scale,
+      from: _pinchFrom,
+      to: at,
+    );
+    setState(() => _framing = framing.crop == _middle.crop ? null : framing);
+  }
+
   void _toggleSound() {
     setState(() => _muted = !_muted);
     unawaited(_player.setVolume(_muted ? 0 : 1));
@@ -199,7 +231,7 @@ class _PickSecondScreenState extends State<PickSecondScreen> {
       _error = null;
     });
     _stop();
-    final error = await widget.onSave(_startMs);
+    final error = await widget.onSave(_startMs, _framing?.crop);
     if (!mounted) return;
     if (error == null) {
       Navigator.of(context).pop(true);
@@ -298,17 +330,16 @@ class _PickSecondScreenState extends State<PickSecondScreen> {
         child: Stack(
           fit: StackFit.expand,
           children: [
-            if (_ready)
-              // Cropped the way the saved clip will be.
-              FittedBox(
-                fit: BoxFit.cover,
-                clipBehavior: Clip.hardEdge,
-                child: SizedBox.fromSize(
-                  size: _player.value.size,
-                  child: VideoPlayer(_player),
+            if (_ready) LayoutBuilder(builder: _picture),
+            if (_framing != null && !_saving)
+              Align(
+                alignment: Alignment.topRight,
+                child: IconButton.filled(
+                  tooltip: 'Undo the crop',
+                  onPressed: () => setState(() => _framing = null),
+                  icon: const HeroIcon(HeroIcons.arrowUturnLeft, size: 18),
                 ),
               ),
-            if (_ready) SoundToggle(muted: _muted, onTap: _toggleSound),
             if (_failed)
               Center(
                 child: Padding(
@@ -325,21 +356,23 @@ class _PickSecondScreenState extends State<PickSecondScreen> {
               Positioned(
                 right: 8,
                 bottom: 8,
-                child: Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 6,
-                    vertical: 3,
-                  ),
-                  decoration: BoxDecoration(
-                    color: context.colors.surface,
-                    borderRadius: BorderRadius.circular(ForgeRadii.tag),
-                  ),
-                  child: Text(
-                    stamp,
-                    style: ForgeType.mono(
-                      size: 11,
-                      letterSpacing: 0,
-                      color: context.colors.onSurface,
+                child: IgnorePointer(
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 6,
+                      vertical: 3,
+                    ),
+                    decoration: BoxDecoration(
+                      color: context.colors.surface,
+                      borderRadius: BorderRadius.circular(ForgeRadii.tag),
+                    ),
+                    child: Text(
+                      stamp,
+                      style: ForgeType.mono(
+                        size: 11,
+                        letterSpacing: 0,
+                        color: context.colors.onSurface,
+                      ),
                     ),
                   ),
                 ),
@@ -349,6 +382,42 @@ class _PickSecondScreenState extends State<PickSecondScreen> {
       ),
     ),
   );
+
+  /// The video, cropped the way the saved clip will be. Pinching and dragging
+  /// changes the crop, a tap switches the sound.
+  Widget _picture(BuildContext context, BoxConstraints constraints) {
+    final box = constraints.biggest;
+    final crop = (_framing ?? _middle).crop;
+    final width = box.width / crop.width, height = box.height / crop.height;
+    Offset inBox(Offset at) => Offset(at.dx / box.width, at.dy / box.height);
+    return RawGestureDetector(
+      gestures: {
+        ScaleGestureRecognizer:
+            GestureRecognizerFactoryWithHandlers<ScaleGestureRecognizer>(
+              ScaleGestureRecognizer.new,
+              (recognizer) => recognizer
+                // Notices a drag before the page starts to scroll, where it
+                // can.
+                ..gestureSettings = const DeviceGestureSettings(touchSlop: 3.5)
+                ..onStart = ((d) => _startPinch(inBox(d.localFocalPoint)))
+                ..onUpdate = ((d) => _pinch(d.scale, inBox(d.localFocalPoint))),
+            ),
+      },
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          Positioned(
+            left: -crop.left * width,
+            top: -crop.top * height,
+            width: width,
+            height: height,
+            child: VideoPlayer(_player),
+          ),
+          SoundToggle(muted: _muted, onTap: _toggleSound),
+        ],
+      ),
+    );
+  }
 
   List<Widget> _strip(BuildContext context) {
     final quiet = context.colors.onSurfaceVariant;
@@ -362,7 +431,7 @@ class _PickSecondScreenState extends State<PickSecondScreen> {
         alignment: WrapAlignment.spaceBetween,
         spacing: 12,
         children: [
-          ForgeMonoLabel('Looping preview', size: 12, color: quiet),
+          ForgeMonoLabel('Pinch or drag to crop', size: 12, color: quiet),
           ForgeMonoLabel(
             'Start ${clock(_startMs, tenths: true)}',
             size: 12,

@@ -45,14 +45,14 @@ class _FilmStripState extends State<FilmStrip> {
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, constraints) {
       final lens = FilmLens(
-        width: constraints.maxWidth,
+        room: constraints.maxWidth,
         durationMs: widget.durationMs,
         startMs: widget.startMs,
       );
       void nudge(int ms) =>
           widget.onChanged((widget.startMs + ms).clamp(0, lens.lastStartMs));
       final frameMs = widget.durationMs / widget.frames.length;
-      return Semantics(
+      final strip = Semantics(
         slider: true,
         label: 'Second to keep',
         value: 'Starts at ${clock(widget.startMs, tenths: true)}',
@@ -63,7 +63,10 @@ class _FilmStripState extends State<FilmStrip> {
         child: GestureDetector(
           behavior: HitTestBehavior.opaque,
           onTapUp: (d) => widget.onChanged(
-            lens.startAfterDrag(0, d.localPosition.dx - lens.windowWidth / 2),
+            lens.startAfterDrag(
+              0,
+              d.localPosition.dx - FilmLens.windowWidth / 2,
+            ),
           ),
           onHorizontalDragStart: (_) {
             _dragFrom = widget.startMs.toDouble();
@@ -77,6 +80,7 @@ class _FilmStripState extends State<FilmStrip> {
           onHorizontalDragEnd: (_) => widget.onDragging(false),
           onHorizontalDragCancel: () => widget.onDragging(false),
           child: SizedBox(
+            width: lens.width,
             height: _height,
             child: Stack(
               clipBehavior: Clip.none,
@@ -104,7 +108,7 @@ class _FilmStripState extends State<FilmStrip> {
                   ),
                 Positioned(
                   left: lens.windowLeft - 3,
-                  width: lens.windowWidth + 6,
+                  width: FilmLens.windowWidth + 6,
                   top: -5,
                   bottom: -5,
                   child: DecoratedBox(
@@ -122,6 +126,7 @@ class _FilmStripState extends State<FilmStrip> {
           ),
         ),
       );
+      return Center(heightFactor: 1, child: strip);
     },
   );
 }

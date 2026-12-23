@@ -23,6 +23,7 @@ import androidx.media3.common.audio.ChannelMixingMatrix
 import androidx.media3.common.audio.SonicAudioProcessor
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.effect.BitmapOverlay
+import androidx.media3.effect.Crop
 import androidx.media3.effect.FrameDropEffect
 import androidx.media3.effect.OverlayEffect
 import androidx.media3.effect.Presentation
@@ -233,7 +234,8 @@ class VideoEngine(private val context: Context, messenger: BinaryMessenger) :
 
     /**
      * One second of `source` from `startMs`, scaled and cropped to fill
-     * width x height, at most `fps` (frames dropped, never added), with the
+     * width x height, from the part of the picture in `crop` (left, top, right
+     * and bottom as fractions of the upright picture) if there is one, at most `fps` (frames dropped, never added), with the
      * `stampPng` overlay, if there is one, in the bottom-right corner
      * `marginPx` from the edges. Audio is resampled to
      * 48 kHz stereo; a source without sound gets silence, so every segment
@@ -264,6 +266,10 @@ class VideoEngine(private val context: Context, messenger: BinaryMessenger) :
                     .build(),
             )
         }
+        // Media3 measures from -1 to 1, with 1 at the top.
+        val crop = call.argument<List<Double>>("crop")?.map { it.toFloat() }?.let { (left, top, right, bottom) ->
+            Crop(2 * left - 1, 2 * right - 1, 1 - 2 * bottom, 1 - 2 * top)
+        }
         val fps: Int = call.arg("fps")
         val item = EditedMediaItem.Builder(media)
             .setEffects(
@@ -273,6 +279,7 @@ class VideoEngine(private val context: Context, messenger: BinaryMessenger) :
                         // EditedMediaItem.setFrameRate didn't cap a 60 fps clip
                         // on the test phone (rc.5); this drop effect does.
                         FrameDropEffect.createDefaultFrameDropEffect(fps.toFloat()),
+                        crop,
                         Presentation.createForWidthAndHeight(
                             width, height, Presentation.LAYOUT_SCALE_TO_FIT_WITH_CROP,
                         ),
