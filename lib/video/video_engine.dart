@@ -61,8 +61,14 @@ class VideoEngine {
     'marginPx': stampMarginPx,
   });
 
+  /// Whether the videos at [paths] store their frames the same way: the same
+  /// size and the same rotate flag.
+  Future<bool> sameLayout(List<String> paths) =>
+      _invoke<bool>('sameLayout', {'paths': paths});
+
   /// Joins [segments] in order into [output]. With [transmux] the segments
-  /// are copied without re-encoding, which needs them all in one format.
+  /// are copied without re-encoding, which needs them all in one format and
+  /// with the [sameLayout]: the others would be shown turned.
   Future<ExportInfo> concat({
     required List<String> segments,
     required String output,
@@ -85,6 +91,11 @@ class VideoEngine {
     'fps': fps,
     'output': output,
   });
+
+  /// A silent copy of [source] with its rotate flag turned half way round,
+  /// for test clips.
+  Future<void> turn({required String source, required String output}) =>
+      _channel.invokeMethod<void>('turn', {'source': source, 'output': output});
 
   /// How far the running export is, from 0 to 1, or null if that isn't known.
   Future<double?> progress() => _channel.invokeMethod<double>('progress');
@@ -189,8 +200,9 @@ class VideoProbe {
 
   bool get _sideways => rotation == 90 || rotation == 270;
 
-  /// Size as players show it. Media3, like the phone's camera, stores
-  /// portrait video as a landscape frame flagged to rotate 90 degrees.
+  /// Size as players show it. Phone cameras, and Media3 on phones that can't
+  /// encode portrait frames, store portrait video as a landscape frame flagged
+  /// to rotate 90 or 270 degrees.
   int? get displayWidth => _sideways ? height : width;
   int? get displayHeight => _sideways ? width : height;
 

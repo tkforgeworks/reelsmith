@@ -18,6 +18,7 @@ class FakeEngine extends VideoEngine {
   /// Whether each join was a copy.
   final joins = <bool>[];
   bool copyFails = false;
+  bool sameWayUp = true;
   bool allFail = false;
 
   /// What a copied join says it lasts, when that isn't right.
@@ -29,6 +30,9 @@ class FakeEngine extends VideoEngine {
 
   /// Completes when a join is under way.
   final started = Completer<void>();
+
+  @override
+  Future<bool> sameLayout(List<String> paths) async => sameWayUp;
 
   @override
   Future<ExportInfo> concat({
@@ -183,6 +187,15 @@ void main() {
     final reel = await maker.make(clips);
 
     expect(engine.joins, [true, false]);
+    expect(reel.inGallery, isTrue);
+  });
+
+  test('never copies clips that are stored different ways up', () async {
+    engine.sameWayUp = false;
+    final reel = await maker.make(clips);
+
+    expect(engine.joins, [false]);
+    expect(reel.seconds, 3);
     expect(reel.inGallery, isTrue);
   });
 

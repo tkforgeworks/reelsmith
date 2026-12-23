@@ -93,7 +93,8 @@ Flutter 3.47.5 / Dart 3.13.4. Package `reelsmith`, application id
   phone's local time (`import_rule.dart`). Without a date the user is warned
   and decides. Filming today never asks.
 - Making a video (`lib/reel/`): `ReelMaker` joins the chosen days' clips by
-  copying them (`ReelJoiner`), encoding again only when the copy fails, and
+  copying them (`ReelJoiner`), encoding again only when the copy fails or the
+  clips aren't all stored the same way up (a joined file has one rotate flag), and
   saves the result in its own "Reelsmith videos" gallery album. The app keeps
   its own copy only while the video is on screen, and no record of it. It
   works only while the app is open: no background service or notification.

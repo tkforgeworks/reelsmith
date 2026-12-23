@@ -16,6 +16,8 @@ class ReelJoiner {
 
   /// Joins [segments] in order into [output]. They're copied as they are; if
   /// that fails, or gives a video of the wrong length, they're encoded again.
+  /// So are clips that aren't all stored the same way up, because a copy would
+  /// show some of them upside down.
   /// Throws [ReelCancelled] once [isCancelled] says so.
   Future<JoinedReel> join({
     required List<String> segments,
@@ -53,12 +55,16 @@ class ReelJoiner {
 
     String? copyProblem;
     try {
-      final info = await attempt(transmux: true);
-      final expected = segments.length * 1000;
-      if ((info.durationMs - expected).abs() <= expected ~/ 10) {
-        return JoinedReel(info);
+      if (await _engine.sameLayout(segments)) {
+        final info = await attempt(transmux: true);
+        final expected = segments.length * 1000;
+        if ((info.durationMs - expected).abs() <= expected ~/ 10) {
+          return JoinedReel(info);
+        }
+        copyProblem = 'the copy lasts ${info.durationMs} ms, not $expected';
+      } else {
+        copyProblem = 'the clips are not all stored the same way up';
       }
-      copyProblem = 'the copy lasts ${info.durationMs} ms, not $expected';
     } on PlatformException catch (e) {
       if (e.code == 'BUSY') rethrow;
       copyProblem = '${e.code}: ${e.message}';

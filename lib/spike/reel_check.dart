@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:ui' as ui;
 
 import 'package:path_provider/path_provider.dart';
 
@@ -11,7 +12,9 @@ import 'storage_check.dart';
 
 /// The REEL-8 on-phone check: joins a year of clips the way the app does, to
 /// see that it doesn't run out of memory. It repeats the user's own clips, or
-/// a made-up one when there are none, and saves nothing.
+/// a made-up one when there are none, and saves nothing. Then REEL-39: clips
+/// stored different ways up, as the front and back cameras do, must all show
+/// upright once joined.
 class ReelCheck {
   static const _count = 365;
   static const _engine = VideoEngine();
@@ -25,6 +28,7 @@ class ReelCheck {
     if (await folder.exists()) await folder.delete(recursive: true);
     await folder.create(recursive: true);
     try {
+      await _checkMixed(folder, checks);
       await _run(folder, log, checks);
     } finally {
       // A year is hundreds of megabytes.
@@ -43,6 +47,10 @@ class ReelCheck {
     log(
       clips.isEmpty ? 'Clips: a test card' : 'Clips: ${clips.length} of mine',
     );
+    if (clips.isNotEmpty && !await _engine.sameLayout(clips)) {
+      log('They are stored different ways up, so a test card is used instead');
+      clips = [];
+    }
     if (clips.isEmpty) clips = [await _testClip(folder)];
 
     final lengths = <int>[];
@@ -92,6 +100,113 @@ class ReelCheck {
       probe,
       ClipShape.portrait,
     ).forEach(checks.warn);
+  }
+
+  /// Joins two clips whose rotate flags differ, before and after they're made
+  /// into day clips, and compares the pictures with the clips' own.
+  Future<void> _checkMixed(Directory folder, Checks checks) async {
+    checks.log('\n## Clips stored different ways up');
+    final image = '${folder.path}/mixed.png';
+    final back = '${folder.path}/back.mp4';
+    final front = '${folder.path}/front.mp4';
+    await File(image).writeAsBytes(await _topAndBottom());
+    await _engine.imageToVideo(
+      image: image,
+      durationMs: 1000,
+      fps: 30,
+      output: back,
+    );
+    await _engine.turn(source: back, output: front);
+    checks.that(
+      'the test clips are stored different ways up',
+      !await _engine.sameLayout([back, front]),
+    );
+
+    Future<List<String>> dayClips() async {
+      final made = <String>[];
+      for (final source in [back, front]) {
+        final clip = '${folder.path}/day${made.length}.mp4';
+        await _engine.normalise(
+          source: source,
+          startMs: 0,
+          width: ClipShape.portrait.width,
+          height: ClipShape.portrait.height,
+          output: clip,
+        );
+        made.add(clip);
+      }
+      return made;
+    }
+
+    for (final (name, clips) in [
+      ('as filmed', [back, front]),
+      ('as day clips', await dayClips()),
+    ]) {
+      for (final clip in clips) {
+        checks.log('$name: ${(await _engine.probe(clip)).describe}');
+      }
+      final output = '${folder.path}/mixed.mp4';
+      final joined = await const ReelJoiner(_engine)
+          .join(segments: clips, output: output, isCancelled: () => false);
+      checks.log(
+        joined.copyProblem == null
+            ? 'Joined by copying'
+            : 'Encoded again: ${joined.copyProblem}',
+      );
+      for (final (i, clip) in clips.indexed) {
+        final own = await _picture(clip, 500, folder);
+        final shown = await _picture(output, i * 1000 + 500, folder);
+        final difference = _difference(own, shown);
+        checks.that(
+          '$name: clip ${i + 1} is the right way up in the video '
+          '(difference ${difference.toStringAsFixed(1)})',
+          difference < 10,
+        );
+      }
+    }
+  }
+
+  /// A white top half over a black bottom half, so upside down is a big
+  /// difference.
+  Future<List<int>> _topAndBottom() async {
+    final recorder = ui.PictureRecorder();
+    ui.Canvas(recorder)
+      ..drawColor(const ui.Color(0xFF000000), ui.BlendMode.src)
+      ..drawRect(
+        const ui.Rect.fromLTWH(0, 0, 1080, 960),
+        ui.Paint()..color = const ui.Color(0xFFFFFFFF),
+      );
+    final image = await recorder.endRecording().toImage(1080, 1920);
+    final bytes = await image.toByteData(format: ui.ImageByteFormat.png);
+    return bytes!.buffer.asUint8List();
+  }
+
+  /// The pixels of [video] at [timeMs], as shown.
+  Future<List<int>> _picture(String video, int timeMs, Directory folder) async {
+    final file = File('${folder.path}/frame.jpg');
+    await _engine.thumbnail(
+      source: video,
+      output: file.path,
+      timeMs: timeMs,
+      exact: true,
+    );
+    final codec = await ui.instantiateImageCodec(
+      await file.readAsBytes(),
+      targetWidth: 90,
+      targetHeight: 160,
+    );
+    final frame = (await codec.getNextFrame()).image;
+    final bytes = await frame.toByteData();
+    return bytes!.buffer.asUint8List();
+  }
+
+  /// The average difference between two pictures, from 0 to 255.
+  double _difference(List<int> a, List<int> b) {
+    var total = 0;
+    for (var i = 0; i < a.length; i++) {
+      total += (a[i] - b[i]).abs();
+    }
+    return total / a.length;
   }
 
   /// Stops a join on its way. The join after it shows that the engine is free
