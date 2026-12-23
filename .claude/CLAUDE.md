@@ -101,6 +101,19 @@ Flutter 3.47.5 / Dart 3.13.4. Package `reelsmith`, application id
 - No state-management package: screens get what they need through their
   constructor, wired in `main.dart`, and the home screen listens to
   `ClipStore.watchAll`.
+- Settings (`lib/settings/settings.dart`): `SettingsStore`, a `ValueNotifier`
+  kept in `shared_preferences`. The video shape is a setting only until the
+  first clip; after that `ClipLibrary.lockedShape` (from the clips themselves)
+  decides. The date stamp is part of the picture, so its settings only affect
+  new clips.
+- The first run (`lib/first_run/`) shows until `Settings.firstRunDone`. It
+  explains the permissions before Android asks; a refused one is asked again
+  when it's needed. `permission_handler` stays on 12 until Flutter builds
+  against Android SDK 37.
+- Landscape clips are filmed with the camera screen turned sideways, whatever
+  the phone's rotation setting. Every other screen follows the phone.
+- `PrivacyScreen` (`lib/settings/about.dart`) says what the app does with data.
+  Check it with every new permission or package.
 - The theme is `lib/app/theme.dart`; colours come from it, never literals.
 - `minSdk` is 29 (Android 10), so the gallery needs no storage permission.
 - Every change to a Drift table needs a schema version bump and an upgrade
@@ -111,11 +124,11 @@ Flutter 3.47.5 / Dart 3.13.4. Package `reelsmith`, application id
 - `v0.1.0/main` is open. The app opens on the calendar home (`lib/home/`,
   REEL-6). Filming, importing and picking the second work in the app
   (`lib/capture/`, REEL-5 and REEL-37).
-- The video engine makes portrait and landscape clips, but the app only asks
-  for portrait: the shape choice comes with REEL-9.
-- The home menu has "Make a video" (`lib/reel/`, REEL-8), and "Phone checks"
-  (`lib/spike/`: video engine, clip storage and joining 365 clips) in release
-  candidates and debug builds only. Settings and About join it with REEL-9.
+- The home menu has "Make a video" (`lib/reel/`, REEL-8), Settings and About
+  (`lib/settings/`, REEL-9), and "Phone checks" (`lib/spike/`: video engine,
+  clip storage and joining 365 clips) in release candidates and debug builds
+  only.
+- The icon and `AppBadge` are placeholders until the real logo is ready.
 - The upload keystore exists (kept in the password manager) and its three repo
   secrets are set. `v0.1.0-rc.1` is the first signed prerelease, and its AAB
   has been uploaded to Google Play by hand.

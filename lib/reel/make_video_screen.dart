@@ -8,6 +8,7 @@ import 'package:heroicons/heroicons.dart';
 import '../app/dates.dart';
 import '../app/reel_progress.dart';
 import '../clips/clip_database.dart';
+import '../settings/shape_choice.dart' show shapeName, shapeRatio;
 import '../share/share_sheet.dart';
 import 'choose_days_screen.dart';
 import 'reel_joiner.dart';
@@ -260,7 +261,7 @@ class _MakeVideoScreenState extends State<MakeVideoScreen> {
             borderRadius: BorderRadius.circular(ForgeRadii.card),
           ),
           child: Text(
-            '${widget.shape == ClipShape.portrait ? 'Portrait 9:16' : 'Landscape 16:9'}, '
+            '${shapeName(widget.shape)} ${shapeRatio(widget.shape)}, '
             'the same as every clip.',
             style: context.text.bodyMedium,
           ),

@@ -179,8 +179,9 @@ class VideoEngine(private val context: Context, messenger: BinaryMessenger) :
 
     /**
      * One second of `source` from `startMs`, scaled and cropped to fill
-     * width x height, at most `fps` (frames dropped, never added), with the `stampPng` overlay in the
-     * bottom-right corner `marginPx` from the edges. Audio is resampled to
+     * width x height, at most `fps` (frames dropped, never added), with the
+     * `stampPng` overlay, if there is one, in the bottom-right corner
+     * `marginPx` from the edges. Audio is resampled to
      * 48 kHz stereo; a source without sound gets silence, so every segment
      * has the same tracks and formats.
      */
@@ -198,28 +199,30 @@ class VideoEngine(private val context: Context, messenger: BinaryMessenger) :
                     .build(),
             )
             .build()
-        val stamp = BitmapFactory.decodeFile(call.arg<String>("stampPng"))
-            ?: throw IllegalArgumentException("stamp PNG could not be read")
-        val overlay = BitmapOverlay.createStaticBitmapOverlay(
-            stamp,
-            StaticOverlaySettings.Builder()
-                .setOverlayFrameAnchor(1f, -1f)
-                .setBackgroundFrameAnchor(1f - 2f * margin / width, -1f + 2f * margin / height)
-                .build(),
-        )
+        val stamp = call.argument<String>("stampPng")?.let { path ->
+            val png = BitmapFactory.decodeFile(path)
+                ?: throw IllegalArgumentException("stamp PNG could not be read")
+            BitmapOverlay.createStaticBitmapOverlay(
+                png,
+                StaticOverlaySettings.Builder()
+                    .setOverlayFrameAnchor(1f, -1f)
+                    .setBackgroundFrameAnchor(1f - 2f * margin / width, -1f + 2f * margin / height)
+                    .build(),
+            )
+        }
         val fps: Int = call.arg("fps")
         val item = EditedMediaItem.Builder(media)
             .setEffects(
                 Effects(
                     audioTo48kStereo(),
-                    listOf(
+                    listOfNotNull(
                         // EditedMediaItem.setFrameRate didn't cap a 60 fps clip
                         // on the test phone (rc.5); this drop effect does.
                         FrameDropEffect.createDefaultFrameDropEffect(fps.toFloat()),
                         Presentation.createForWidthAndHeight(
                             width, height, Presentation.LAYOUT_SCALE_TO_FIT_WITH_CROP,
                         ),
-                        OverlayEffect(ImmutableList.of<TextureOverlay>(overlay)),
+                        stamp?.let { OverlayEffect(ImmutableList.of<TextureOverlay>(it)) },
                     ),
                 ),
             )

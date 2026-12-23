@@ -9,6 +9,7 @@ import 'package:heroicons/heroicons.dart';
 import '../app/dates.dart';
 import '../app/theme.dart';
 import '../clips/clip_database.dart' show ClipShape;
+import '../settings/shape_choice.dart' show shapeRatio;
 import 'film_camera.dart';
 import 'film_strip.dart';
 
@@ -68,12 +69,25 @@ class _CameraScreenState extends State<CameraScreen> {
   void dispose() {
     _timer?.cancel();
     _lifecycle.dispose();
+    if (widget.shape == ClipShape.landscape) _turnScreen(sideways: false);
     unawaited(widget.camera.close());
     super.dispose();
   }
 
+  /// Landscape clips are filmed with the phone on its side, even when it's
+  /// set not to rotate. Every other screen follows the phone.
+  void _turnScreen({required bool sideways}) => unawaited(
+    SystemChrome.setPreferredOrientations([
+      if (sideways) ...[
+        DeviceOrientation.landscapeLeft,
+        DeviceOrientation.landscapeRight,
+      ],
+    ]),
+  );
+
   Future<void> _open() async {
     if (_covered || _hidden) return;
+    if (widget.shape == ClipShape.landscape) _turnScreen(sideways: true);
     setState(() => _status = _Status.opening);
     try {
       await widget.camera.open();
@@ -167,6 +181,7 @@ class _CameraScreenState extends State<CameraScreen> {
       _notice = null;
       _status = _Status.opening;
     });
+    if (widget.shape == ClipShape.landscape) _turnScreen(sideways: false);
     await widget.camera.close();
     final saved = await next();
     if (!mounted) return;
@@ -195,6 +210,15 @@ class _CameraScreenState extends State<CameraScreen> {
   Widget _screen(BuildContext context) {
     final showsPicture =
         _status == _Status.ready || _status == _Status.recording;
+    // Shows what the clip will show, no more.
+    final picture = AspectRatio(
+      aspectRatio: widget.shape.aspectRatio,
+      child: showsPicture ? widget.camera.preview() : null,
+    );
+    if (widget.shape == ClipShape.landscape &&
+        MediaQuery.orientationOf(context) == Orientation.landscape) {
+      return Scaffold(body: _sideways(context, picture));
+    }
     return Scaffold(
       body: Stack(
         fit: StackFit.expand,
@@ -202,12 +226,10 @@ class _CameraScreenState extends State<CameraScreen> {
           SafeArea(
             bottom: false,
             child: Align(
-              alignment: Alignment.topCenter,
-              // Shows what the clip will show, no more.
-              child: AspectRatio(
-                aspectRatio: widget.shape.aspectRatio,
-                child: showsPicture ? widget.camera.preview() : null,
-              ),
+              alignment: widget.shape == ClipShape.portrait
+                  ? Alignment.topCenter
+                  : Alignment.center,
+              child: picture,
             ),
           ),
           Column(
@@ -222,12 +244,42 @@ class _CameraScreenState extends State<CameraScreen> {
     );
   }
 
+  /// The phone on its side: the buttons go beside the picture.
+  Widget _sideways(BuildContext context, Widget picture) => Row(
+    children: [
+      Expanded(
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            Center(child: picture),
+            Column(
+              children: [
+                _topBar(context),
+                Expanded(child: Center(child: _message(context))),
+                Padding(
+                  padding: const EdgeInsets.all(12),
+                  child: _hint(context),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+      SafeArea(
+        left: false,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: _buttons(context).reversed.toList(),
+          ),
+        ),
+      ),
+    ],
+  );
+
   Widget _topBar(BuildContext context) {
     final day = widget.day;
-    final shape = switch (widget.shape) {
-      ClipShape.portrait => '9:16',
-      ClipShape.landscape => '16:9',
-    };
     return ColoredBox(
       color: context.colors.surface.withValues(alpha: 0.55),
       child: SafeArea(
@@ -256,7 +308,8 @@ class _CameraScreenState extends State<CameraScreen> {
                     child: _mono(
                       context,
                       '${longDate(day).substring(0, 3)} ${day.day} '
-                      '${monthName(day).substring(0, 3)} · $shape',
+                      '${monthName(day).substring(0, 3)} · '
+                      '${shapeRatio(widget.shape)}',
                       12,
                     ),
                   ),
@@ -316,81 +369,80 @@ class _CameraScreenState extends State<CameraScreen> {
     );
   }
 
-  Widget _controls(BuildContext context) {
-    final recording = _status == _Status.recording;
-    final idle = _status == _Status.ready || _status == _Status.failed;
-    return ColoredBox(
-      color: context.colors.surface.withValues(alpha: 0.6),
-      child: SafeArea(
-        top: false,
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(28, 20, 28, 28),
-          child: Column(
-            children: [
-              _mono(
-                context,
-                recording
-                    ? '${clock(_filmed.inMilliseconds)} · Tap to stop'
-                    : 'Tap to start · Tap again to stop',
-                13,
+  Widget _hint(BuildContext context) => _mono(
+    context,
+    _status == _Status.recording
+        ? '${clock(_filmed.inMilliseconds)} · Tap to stop'
+        : 'Tap to start · Tap again to stop',
+    13,
+  );
+
+  Widget _controls(BuildContext context) => ColoredBox(
+    color: context.colors.surface.withValues(alpha: 0.6),
+    child: SafeArea(
+      top: false,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(28, 20, 28, 28),
+        child: Column(
+          children: [
+            _hint(context),
+            const SizedBox(height: 14),
+            ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 424),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: _buttons(context),
               ),
-              const SizedBox(height: 14),
-              ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 424),
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    SizedBox.square(
-                      dimension: 52,
-                      child: recording
-                          ? null
-                          : IconButton(
-                              tooltip: 'Import from gallery',
-                              onPressed: idle
-                                  ? () => unawaited(_handOver(widget.onImport))
-                                  : null,
-                              style: IconButton.styleFrom(
-                                side: BorderSide(
-                                  color: context.colors.onSurface,
-                                  width: 2,
-                                ),
-                                shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(
-                                    ForgeRadii.card,
-                                  ),
-                                ),
-                              ),
-                              icon: const HeroIcon(HeroIcons.photo),
-                            ),
-                    ),
-                    _RecordButton(
-                      recording: recording,
-                      onTap: recording || _status == _Status.ready
-                          ? _tapRecord
-                          : null,
-                    ),
-                    SizedBox.square(
-                      dimension: 52,
-                      child: recording || !widget.camera.canSwitch
-                          ? null
-                          : IconButton(
-                              tooltip: 'Switch camera',
-                              onPressed: idle ? _switchSide : null,
-                              style: IconButton.styleFrom(
-                                backgroundColor: context.colors.onSurface
-                                    .withValues(alpha: 0.18),
-                              ),
-                              icon: const HeroIcon(HeroIcons.arrowPath),
-                            ),
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          ),
+            ),
+          ],
         ),
       ),
-    );
+    ),
+  );
+
+  /// Gallery, record and switch.
+  List<Widget> _buttons(BuildContext context) {
+    final recording = _status == _Status.recording;
+    final idle = _status == _Status.ready || _status == _Status.failed;
+    return [
+      SizedBox.square(
+        dimension: 52,
+        child: recording
+            ? null
+            : IconButton(
+                tooltip: 'Import from gallery',
+                onPressed: idle
+                    ? () => unawaited(_handOver(widget.onImport))
+                    : null,
+                style: IconButton.styleFrom(
+                  side: BorderSide(color: context.colors.onSurface, width: 2),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(ForgeRadii.card),
+                  ),
+                ),
+                icon: const HeroIcon(HeroIcons.photo),
+              ),
+      ),
+      _RecordButton(
+        recording: recording,
+        onTap: recording || _status == _Status.ready ? _tapRecord : null,
+      ),
+      SizedBox.square(
+        dimension: 52,
+        child: recording || !widget.camera.canSwitch
+            ? null
+            : IconButton(
+                tooltip: 'Switch camera',
+                onPressed: idle ? _switchSide : null,
+                style: IconButton.styleFrom(
+                  backgroundColor: context.colors.onSurface.withValues(
+                    alpha: 0.18,
+                  ),
+                ),
+                icon: const HeroIcon(HeroIcons.arrowPath),
+              ),
+      ),
+    ];
   }
 }
 

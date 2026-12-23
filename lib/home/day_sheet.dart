@@ -183,10 +183,7 @@ class _DaySheetState extends State<_DaySheet> {
               child: ConstrainedBox(
                 constraints: const BoxConstraints(maxHeight: 420),
                 child: AspectRatio(
-                  aspectRatio: switch (clip.shape) {
-                    ClipShape.portrait => 9 / 16,
-                    ClipShape.landscape => 16 / 9,
-                  },
+                  aspectRatio: clip.shape.aspectRatio,
                   child: ClipPlayer(
                     key: ValueKey(clip.fileName),
                     video: widget.store.videoFile(clip),

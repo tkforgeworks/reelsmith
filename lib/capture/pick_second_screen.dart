@@ -10,7 +10,6 @@ import 'package:video_player/video_player.dart';
 import '../app/reel_progress.dart';
 import '../app/theme.dart';
 import '../clips/clip_database.dart' show ClipShape;
-import '../clips/date_stamp.dart';
 import '../home/sound_toggle.dart';
 import '../video/video_engine.dart';
 import 'film_strip.dart';
@@ -28,7 +27,7 @@ class PickSecondScreen extends StatefulWidget {
     super.key,
     required this.video,
     required this.durationMs,
-    required this.day,
+    required this.stamp,
     required this.shape,
     required this.readFrame,
     required this.onSave,
@@ -36,7 +35,9 @@ class PickSecondScreen extends StatefulWidget {
 
   final File video;
   final int durationMs;
-  final DateTime day;
+
+  /// The date stamp the clip will get, or null for none.
+  final String? stamp;
   final ClipShape shape;
   final FrameReader readFrame;
 
@@ -320,25 +321,29 @@ class _PickSecondScreenState extends State<PickSecondScreen> {
                   ),
                 ),
               ),
-            Positioned(
-              right: 8,
-              bottom: 8,
-              child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
-                decoration: BoxDecoration(
-                  color: context.colors.surface,
-                  borderRadius: BorderRadius.circular(ForgeRadii.tag),
-                ),
-                child: Text(
-                  stampText(widget.day),
-                  style: ForgeType.mono(
-                    size: 11,
-                    letterSpacing: 0,
-                    color: context.colors.onSurface,
+            if (widget.stamp case final stamp?)
+              Positioned(
+                right: 8,
+                bottom: 8,
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 6,
+                    vertical: 3,
+                  ),
+                  decoration: BoxDecoration(
+                    color: context.colors.surface,
+                    borderRadius: BorderRadius.circular(ForgeRadii.tag),
+                  ),
+                  child: Text(
+                    stamp,
+                    style: ForgeType.mono(
+                      size: 11,
+                      letterSpacing: 0,
+                      color: context.colors.onSurface,
+                    ),
                   ),
                 ),
               ),
-            ),
           ],
         ),
       ),

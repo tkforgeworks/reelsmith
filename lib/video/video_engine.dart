@@ -41,11 +41,12 @@ class VideoEngine {
   });
 
   /// One second of [source] from [startMs], cropped to fill a frame of
-  /// [width] by [height], with the [stampPng] overlay, written to [output].
+  /// [width] by [height], with the [stampPng] overlay if there is
+  /// one, written to [output].
   Future<ExportInfo> normalise({
     required String source,
     required int startMs,
-    required String stampPng,
+    String? stampPng,
     required int width,
     required int height,
     required String output,
