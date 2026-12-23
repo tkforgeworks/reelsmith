@@ -18,6 +18,7 @@ import 'clips/gallery.dart';
 import 'first_run/first_run_screen.dart';
 import 'home/home_screen.dart';
 import 'reel/reel_maker.dart';
+import 'reminder/reminder.dart';
 import 'settings/settings.dart';
 import 'video/video_engine.dart';
 
@@ -56,6 +57,8 @@ Future<void> main() async {
     folder: Directory('${temp.path}/reel'),
     keepScreenOn: keepScreenOn,
   );
+  final reminder = Reminder();
+  reminder.follow(settings, store);
   final version = (await PackageInfo.fromPlatform()).version;
 
   runApp(
@@ -63,6 +66,7 @@ Future<void> main() async {
       settings: settings,
       firstRun: (_) => FirstRunScreen(
         settings: settings,
+        reminder: reminder,
         lockedShape: store.lockedShape,
         askPermissions: () =>
             [Permission.camera, Permission.microphone].request(),
@@ -72,6 +76,7 @@ Future<void> main() async {
         capture: capture,
         reelMaker: reelMaker,
         settings: settings,
+        reminder: reminder,
         version: version,
         showChecks: kDebugMode || version.contains('-rc.'),
       ),

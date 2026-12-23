@@ -4,6 +4,8 @@ import 'package:heroicons/heroicons.dart';
 
 import '../app/app_badge.dart';
 import '../clips/clip_database.dart' show ClipShape;
+import '../reminder/reminder.dart';
+import '../reminder/reminder_choice.dart';
 import '../settings/settings.dart';
 import '../settings/settings_section.dart';
 import '../settings/shape_choice.dart';
@@ -18,6 +20,7 @@ class FirstRunScreen extends StatefulWidget {
     required this.settings,
     required this.lockedShape,
     required this.askPermissions,
+    required this.reminder,
     this.now = DateTime.now,
   });
 
@@ -27,7 +30,10 @@ class FirstRunScreen extends StatefulWidget {
   /// version may have some.
   final Future<ClipShape?> Function() lockedShape;
 
-  /// Shows Android's own questions. Whatever the answers, the app goes on.
+  final Reminder reminder;
+
+  /// Shows Android's questions about filming. Whatever the answers, the app
+  /// goes on.
   final Future<void> Function() askPermissions;
   final DateTime Function() now;
 
@@ -60,17 +66,21 @@ class _FirstRunScreenState extends State<FirstRunScreen> {
     curve: Curves.easeInOut,
   );
 
-  Future<void> _finish() =>
-      widget.settings.save(widget.settings.value.copyWith(firstRunDone: true));
+  Future<void> _finish({required bool remind}) => widget.settings.save(
+    widget.settings.value.copyWith(firstRunDone: true, remind: remind),
+  );
 
   Future<void> _allowAndStart() async {
     setState(() => _asking = true);
+    var remind = false;
     try {
       await widget.askPermissions();
+      // Without permission the reminder is off, so turning it on asks again.
+      remind = widget.settings.value.remind && await widget.reminder.allow();
     } on Exception {
       // Asked again when the feature is first used.
     }
-    await _finish();
+    await _finish(remind: remind);
   }
 
   @override
@@ -94,7 +104,10 @@ class _FirstRunScreenState extends State<FirstRunScreen> {
           title: Text(_titles[_page]),
           actions: [
             if (!last)
-              TextButton(onPressed: _finish, child: const Text('Skip')),
+              TextButton(
+                onPressed: () => _finish(remind: false),
+                child: const Text('Skip'),
+              ),
             const SizedBox(width: 8),
           ],
         ),
@@ -193,6 +206,11 @@ class _FirstRunScreenState extends State<FirstRunScreen> {
       label: 'Date stamp',
       child: StampChoice(settings: widget.settings, today: widget.now()),
     ),
+    SettingsSection(
+      label: 'Daily reminder',
+      // Permission comes on the next page.
+      child: ReminderChoice(settings: widget.settings, reminder: null),
+    ),
   ];
 
   List<Widget> _permissions(BuildContext context) => [
@@ -201,10 +219,20 @@ class _FirstRunScreenState extends State<FirstRunScreen> {
       style: ForgeType.serif(size: 16, color: context.colors.onSurfaceVariant),
     ),
     const SizedBox(height: 16),
-    const ForgeSettingsGroup(
+    ForgeSettingsGroup(
       children: [
-        _Reason(HeroIcons.videoCamera, 'Camera', 'To film today’s clip.'),
-        _Reason(HeroIcons.microphone, 'Microphone', 'Clips keep their sound.'),
+        const _Reason(HeroIcons.videoCamera, 'Camera', 'To film today’s clip.'),
+        const _Reason(
+          HeroIcons.microphone,
+          'Microphone',
+          'Clips keep their sound.',
+        ),
+        if (widget.settings.value.remind)
+          const _Reason(
+            HeroIcons.bell,
+            'Notifications',
+            'Only for the daily reminder you set.',
+          ),
       ],
     ),
     const SizedBox(height: 16),

@@ -3,6 +3,8 @@ import 'package:forge_ui/forge_ui.dart';
 import 'package:heroicons/heroicons.dart';
 
 import '../clips/clip_database.dart' show ClipShape;
+import '../reminder/reminder.dart';
+import '../reminder/reminder_choice.dart';
 import 'about.dart';
 import 'settings.dart';
 import 'settings_section.dart';
@@ -13,12 +15,14 @@ class SettingsScreen extends StatelessWidget {
   const SettingsScreen({
     super.key,
     required this.settings,
+    required this.reminder,
     required this.lockedShape,
     required this.today,
     required this.version,
   });
 
   final SettingsStore settings;
+  final Reminder reminder;
 
   /// The shape of the clips there are, or null while there are none.
   final ClipShape? lockedShape;
@@ -46,6 +50,10 @@ class SettingsScreen extends StatelessWidget {
             child: ListView(
               padding: const EdgeInsets.fromLTRB(20, 4, 20, 8),
               children: [
+                SettingsSection(
+                  label: 'Daily reminder',
+                  child: ReminderChoice(settings: settings, reminder: reminder),
+                ),
                 SettingsSection(
                   label: 'Video',
                   child: ShapeChoice(settings: settings, locked: lockedShape),

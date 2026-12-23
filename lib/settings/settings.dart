@@ -1,3 +1,4 @@
+import 'package:flutter/material.dart' show TimeOfDay;
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -12,6 +13,8 @@ class Settings {
     this.shape = ClipShape.portrait,
     this.showStamp = true,
     this.stampFormat = StampFormat.dayMonthName,
+    this.remind = true,
+    this.remindAt = const TimeOfDay(hour: 19, minute: 30),
   });
 
   final bool firstRunDone;
@@ -22,6 +25,11 @@ class Settings {
   final bool showStamp;
   final StampFormat stampFormat;
 
+  /// Whether to remind the user to film. Counts once the first run is done,
+  /// which is where they agree to it.
+  final bool remind;
+  final TimeOfDay remindAt;
+
   /// The stamp for a clip of [day], or null when stamps are off.
   String? stampFor(DateTime day) =>
       showStamp ? stampText(day, stampFormat) : null;
@@ -31,11 +39,15 @@ class Settings {
     ClipShape? shape,
     bool? showStamp,
     StampFormat? stampFormat,
+    bool? remind,
+    TimeOfDay? remindAt,
   }) => Settings(
     firstRunDone: firstRunDone ?? this.firstRunDone,
     shape: shape ?? this.shape,
     showStamp: showStamp ?? this.showStamp,
     stampFormat: stampFormat ?? this.stampFormat,
+    remind: remind ?? this.remind,
+    remindAt: remindAt ?? this.remindAt,
   );
 }
 
@@ -49,10 +61,15 @@ class SettingsStore extends ValueNotifier<Settings> {
   static const _shape = 'shape';
   static const _showStamp = 'showStamp';
   static const _stampFormat = 'stampFormat';
+  static const _remind = 'remind';
+
+  /// In minutes after midnight.
+  static const _remindAt = 'remindAt';
 
   static Future<SettingsStore> load() async {
     final prefs = SharedPreferencesAsync();
     const standard = Settings();
+    final remindAt = await prefs.getInt(_remindAt);
     return SettingsStore._(
       prefs,
       Settings(
@@ -67,6 +84,10 @@ class SettingsStore extends ValueNotifier<Settings> {
               _stampFormat,
             )] ??
             standard.stampFormat,
+        remind: await prefs.getBool(_remind) ?? standard.remind,
+        remindAt: remindAt == null
+            ? standard.remindAt
+            : TimeOfDay(hour: remindAt ~/ 60, minute: remindAt % 60),
       ),
     );
   }
@@ -78,5 +99,10 @@ class SettingsStore extends ValueNotifier<Settings> {
     await _prefs.setString(_shape, settings.shape.name);
     await _prefs.setBool(_showStamp, settings.showStamp);
     await _prefs.setString(_stampFormat, settings.stampFormat.name);
+    await _prefs.setBool(_remind, settings.remind);
+    await _prefs.setInt(
+      _remindAt,
+      settings.remindAt.hour * 60 + settings.remindAt.minute,
+    );
   }
 }
