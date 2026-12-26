@@ -45,3 +45,16 @@ dev_dependencies:
 
 flutter:
   uses-material-design: true
+
+# The Android launcher icons, generated into android/app/src/main/res/ by
+# flutter_launcher_icons run as a global tool (see assets/brand/README.md).
+# It is not a dev dependency because it would hold back flutter_svg and
+# other packages the app ships with.
+flutter_launcher_icons:
+  android: true
+  ios: false
+  image_path: assets/brand/launcher/icon-legacy.png
+  min_sdk_android: 29
+  adaptive_icon_background: "#FAF6EE"
+  adaptive_icon_foreground: assets/brand/launcher/icon-foreground.png
+  adaptive_icon_monochrome: assets/brand/launcher/icon-monochrome.png
