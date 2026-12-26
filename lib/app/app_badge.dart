@@ -27,10 +27,7 @@ class AppBadge extends StatelessWidget {
         ),
       ),
       child: Center(
-        child: FilmstripGlyph(
-          size: size * 0.5,
-          color: const Color(0xFFFFFFFF),
-        ),
+        child: FilmstripGlyph(size: size * 0.5, color: const Color(0xFFFFFFFF)),
       ),
     ),
   );
