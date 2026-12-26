@@ -142,7 +142,9 @@ Flutter 3.47.5 / Dart 3.13.4. Package `reelsmith`, application id
   clip storage and joining 365 clips) in release candidates and debug builds
   only.
 - The daily reminder (REEL-7) is set in the first run and in settings.
-- The icon and `AppBadge` are placeholders until the real logo is ready.
+- The logo (a film strip on a gradient circle) is the launcher icon and
+  `AppBadge`. Its sources and the Play icon are in `assets/brand/`; the
+  launcher icons are generated from them (`assets/brand/README.md`).
 - The upload keystore exists (kept in the password manager) and its three repo
   secrets are set. `v0.1.0-rc.1` is the first signed prerelease, and its AAB
   has been uploaded to Google Play by hand.
