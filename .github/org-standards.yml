@@ -1,0 +1,8 @@
+# Org standards record, maintained by the org-standards-check skill.
+# Standards live in tkforgeworks/.github; this file only records this repo's
+# check history and its intentional deviations.
+last_checked:
+  org_commit: 73c0d5cefa40456fcc07b6478aa3a08da87511d0
+  date: 2026-12-20
+
+deviations: []

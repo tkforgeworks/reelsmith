@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Theme applied to the Android Window while the process is starting. The app is light only, so there is no night version -->
+    <style name="LaunchTheme" parent="@android:style/Theme.Light.NoTitleBar">
+        <!-- Android 12 and later draw the app icon on this colour. Automatically removed when
+             the Flutter engine draws its first frame -->
+        <item name="android:windowSplashScreenBackground">@color/page</item>
+    </style>
+</resources>

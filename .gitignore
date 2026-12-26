@@ -54,3 +54,6 @@ app.*.map.json
 
 # FVM's local SDK link (.fvmrc is committed)
 .fvm/
+
+# Widget Preview related
+.widget_preview/
