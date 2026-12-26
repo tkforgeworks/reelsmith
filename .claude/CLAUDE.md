@@ -33,7 +33,7 @@ Flutter 3.47.5 / Dart 3.13.4. Package `reelsmith`, application id
 
 - Branching (org standard, `tkforgeworks/.github/docs/branching-and-release.md`):
   `main` is the released state; work accumulates on the current release branch
-  `vX.Y.Z/main` (currently `v0.2.0/main`); topic branches PR **into the
+  `vX.Y.Z/main` (currently `v0.1.0/main`); topic branches PR **into the
   release branch**, never into `main`; the release branch reaches `main` via a
   release PR.
 - `main` is protected by the org repository ruleset: PR-only, no force-push or
@@ -130,9 +130,10 @@ Flutter 3.47.5 / Dart 3.13.4. Package `reelsmith`, application id
 
 ## Current status
 
-- `v0.1.0/main` waits for its final release. `v0.2.0/main` is open and was cut
-  from it, not from `main`. Don't cut a `0.2.0` release candidate before `0.1.0`
-  is final: both go to the same Play track, and Play needs rising build numbers.
+- `v0.1.0/main` is open. `v0.2.0/main` exists too, cut from it, and has nothing
+  of its own yet but its version. Don't cut a `0.2.0` release candidate before
+  `0.1.0` is final: both go to the same Play track, and Play needs rising build
+  numbers.
 - The app opens on the calendar home (`lib/home/`,
   REEL-6). Filming, importing and picking the second work in the app
   (`lib/capture/`, REEL-5 and REEL-37).
@@ -141,7 +142,9 @@ Flutter 3.47.5 / Dart 3.13.4. Package `reelsmith`, application id
   clip storage and joining 365 clips) in release candidates and debug builds
   only.
 - The daily reminder (REEL-7) is set in the first run and in settings.
-- The icon and `AppBadge` are placeholders until the real logo is ready.
+- The logo (a film strip on a gradient circle) is the launcher icon and
+  `AppBadge`. Its sources and the Play icon are in `assets/brand/`; the
+  launcher icons are generated from them (`assets/brand/README.md`).
 - The upload keystore exists (kept in the password manager) and its three repo
   secrets are set. `v0.1.0-rc.1` is the first signed prerelease, and its AAB
   has been uploaded to Google Play by hand.
